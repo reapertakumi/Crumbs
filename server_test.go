@@ -343,16 +343,17 @@ func TestStorageLimitBlocksAndRequestFlow(t *testing.T) {
 	ts := newTestServer(t)
 	admin, alice, aliceID := ts.setup()
 
-	// 100 KB limit: each new crumb reserves 30 KB for its pictures.
-	admin.must("PATCH", fmt.Sprintf("/api/users/%d", aliceID), map[string]any{"storageLimit": 100 << 10}, nil)
+	// Three crumbs without pictures use only a few hundred bytes. A new crumb
+	// needs room for 30 KB of pictures (the reserve), so a 20 KB limit refuses it.
 	for i := 0; i < 3; i++ {
 		alice.addBookmark(fmt.Sprintf("C%d", i), fmt.Sprintf("https://c%d.example/", i), nil)
 	}
+	admin.must("PATCH", fmt.Sprintf("/api/users/%d", aliceID), map[string]any{"storageLimit": 20 << 10}, nil)
 	var full map[string]any
 	if code := alice.do("POST", "/api/bookmarks", map[string]any{"name": "C4", "url": "https://c4.example/"}, &full); code != http.StatusInsufficientStorage {
 		t.Fatalf("4th crumb over the limit: want 507, got %d", code)
 	}
-	if full["storageFull"] != true || full["limit"].(float64) != 100<<10 {
+	if full["storageFull"] != true || full["limit"].(float64) != 20<<10 {
 		t.Fatalf("507 body: %+v", full)
 	}
 
@@ -369,7 +370,7 @@ func TestStorageLimitBlocksAndRequestFlow(t *testing.T) {
 	}
 
 	// Asking: must be more than the current limit.
-	if code := alice.do("POST", "/api/me/limit-request", map[string]any{"bytes": 50 << 10}, nil); code != http.StatusBadRequest {
+	if code := alice.do("POST", "/api/me/limit-request", map[string]any{"bytes": 10 << 10}, nil); code != http.StatusBadRequest {
 		t.Fatalf("asking for less: want 400, got %d", code)
 	}
 	alice.must("POST", "/api/me/limit-request", map[string]any{"bytes": 5 << 20}, nil)
@@ -382,7 +383,7 @@ func TestStorageLimitBlocksAndRequestFlow(t *testing.T) {
 
 	// Deny, then ask again and approve.
 	admin.must("POST", fmt.Sprintf("/api/users/%d/limit-request", aliceID), map[string]any{"approve": false}, nil)
-	if l := alice.list(); l.Storage.Answer != "denied" || l.Storage.Limit != 100<<10 {
+	if l := alice.list(); l.Storage.Answer != "denied" || l.Storage.Limit != 20<<10 {
 		t.Fatalf("after deny: %+v", l.Storage)
 	}
 	alice.must("POST", "/api/me/limit-request", map[string]any{"seen": true}, nil)
