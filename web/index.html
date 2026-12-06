@@ -435,11 +435,15 @@
       <div class="setting">
         <div class="setting-label">Background</div>
         <div class="bg-grid" id="set-bg">
-          <button type="button" data-v="plain"><span class="bg-swatch sw-plain"></span>Plain</button>
+          <div class="bg-plain-wrap">
+            <button type="button" data-v="plain"><span class="bg-swatch sw-plain" id="bg-plain-swatch"></span>Plain</button>
+            <label class="bg-color-chip" title="Color of the plain background"><input type="color" id="bg-color" aria-label="Color of the plain background"></label>
+            <button type="button" class="bg-color-reset" id="bg-color-reset" title="Back to the theme's color" aria-label="Back to the theme's color" hidden>&times;</button>
+          </div>
           <button type="button" data-v="dots"><span class="bg-swatch sw-dots"></span>Dots</button>
           <button type="button" data-v="grid"><span class="bg-swatch sw-grid"></span>Grid</button>
           <button type="button" data-v="lines"><span class="bg-swatch sw-lines"></span>Lines</button>
-          <button type="button" data-v="paper"><span class="bg-swatch sw-paper"></span>Paper</button>
+          <button type="button" data-v="checks"><span class="bg-swatch sw-checks"></span>Checks</button>
           <button type="button" data-v="image"><span class="bg-swatch sw-image" id="bg-image-swatch"></span>Photo</button>
         </div>
         <div class="bg-image-opts" id="bg-image-opts" hidden>

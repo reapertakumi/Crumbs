@@ -16,6 +16,8 @@ try {
   if (p.size) r.dataset.size = p.size;
   if (p.scale) { r.style.setProperty('--card-min', p.scale + 'px'); r.dataset.size = p.scale < 210 ? 's' : p.scale > 300 ? 'l' : 'm'; }
   if (p.layout) r.dataset.layout = p.layout;
+  if (p.bg === 'paper') p.bg = 'checks';
+  if (p.bgColor) { r.style.setProperty('--plain-bg', p.bgColor); r.setAttribute('data-bgcolor', ''); }
   var img = p.bg === 'image' ? localStorage.getItem('crumbs.bgimg') : '';
   if (p.bg && (p.bg !== 'image' || img)) r.dataset.bg = p.bg;
   if (img) r.style.setProperty('--bg-img', 'url("' + img + '")');

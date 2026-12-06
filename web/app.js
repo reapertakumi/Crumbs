@@ -122,6 +122,7 @@ function readBgImage() { try { return localStorage.getItem('crumbs.bgimg') || ''
 const SIZE_PRESETS = { s: 190, m: 250, l: 330 }; // card scale presets, smallest card width in px
 const SCALE_MIN = 150, SCALE_MAX = 450;
 // Settings saved before the slider existed only have Small/Medium/Large.
+if (prefs.bg === 'paper') prefs.bg = 'checks'; // Paper was replaced by Checks
 if (!readStore('crumbs.prefs', {}).scale) prefs.scale = SIZE_PRESETS[prefs.size] || 250;
 
 // ---- day / night / system toggle in the header ----
@@ -167,6 +168,9 @@ function applyPrefs() {
   const img = prefs.bg === 'image' ? readBgImage() : '';
   root.dataset.bg = prefs.bg === 'image' && !img ? 'plain' : prefs.bg;
   root.toggleAttribute('data-bgbw', !!prefs.bgBW);
+  root.toggleAttribute('data-bgcolor', !!prefs.bgColor);
+  if (prefs.bgColor) root.style.setProperty('--plain-bg', prefs.bgColor);
+  else root.style.removeProperty('--plain-bg');
   root.style.setProperty('--bg-strength', String(prefs.bgStrength / 100));
   if (img) root.style.setProperty('--bg-img', `url("${img}")`);
   else root.style.removeProperty('--bg-img');
@@ -3378,6 +3382,8 @@ function renderSettings() {
   }
   $('#bg-image-opts').hidden = prefs.bg !== 'image';
   $('#bg-bw').checked = !!prefs.bgBW;
+  $('#bg-color').value = prefs.bgColor || '#ffffff';
+  $('#bg-color-reset').hidden = !prefs.bgColor;
   $('#bg-strength').value = String(prefs.bgStrength);
   $('#set-newtab').checked = prefs.newTab;
   $('#set-peek').checked = !!prefs.peek;
@@ -3515,6 +3521,12 @@ $('#bg-file').addEventListener('change', async (e) => {
     toast('That file is not an image Crumbs can read.');
   }
 });
+// The color chip on the Plain tile: picking a color also switches to Plain.
+$('#bg-color').addEventListener('input', (e) => {
+  prefs.bgColor = e.target.value; prefs.bg = 'plain';
+  savePrefs(); applyPrefs(); renderSettings();
+});
+$('#bg-color-reset').addEventListener('click', () => { prefs.bgColor = ''; savePrefs(); applyPrefs(); renderSettings(); });
 $('#bg-bw').addEventListener('change', (e) => { prefs.bgBW = e.target.checked; savePrefs(); applyPrefs(); });
 $('#bg-strength').addEventListener('input', (e) => { prefs.bgStrength = Number(e.target.value); savePrefs(); applyPrefs(); });
 

@@ -109,7 +109,7 @@ Your Crumbs in an app, plus **Share → Crumbs** from any app on your phone (Chr
 - Black and white by default, with **light, dark or system** theme.
 - Four **layouts**: Grid, Gallery, List and Compact. A **size slider** (or Ctrl + scroll) makes cards bigger or
   smaller.
-- **Backgrounds:** plain, dots, grid, lines, paper or your own photo.
+- **Backgrounds:** plain (in any color you pick), dots, grid, lines, checks or your own photo.
 - **Profiles** with a display name and a picture: a letter, one of 29 icons, or your own photo.
 
 ### Accounts and admin

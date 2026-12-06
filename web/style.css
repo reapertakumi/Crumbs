@@ -536,16 +536,26 @@ input[type=range] { accent-color: var(--accent); padding: 0 !important; border: 
 .bg-swatch.sw-dots, html[data-bg="dots"] { background-image: radial-gradient(var(--pat) 1.2px, transparent 1.4px); background-size: 18px 18px; }
 .bg-swatch.sw-grid, html[data-bg="grid"] { background-image: linear-gradient(var(--pat) 1px, transparent 1px), linear-gradient(90deg, var(--pat) 1px, transparent 1px); background-size: 28px 28px; }
 .bg-swatch.sw-lines, html[data-bg="lines"] { background-image: repeating-linear-gradient(45deg, var(--pat) 0 1px, transparent 1px 14px); }
-.bg-swatch.sw-paper, html[data-bg="paper"] { background-image: radial-gradient(var(--pat) .6px, transparent .8px), radial-gradient(var(--pat) .6px, transparent .8px); background-size: 7px 7px, 11px 11px; background-position: 0 0, 3px 5px; }
-.bg-swatch.sw-dots, .bg-swatch.sw-grid, .bg-swatch.sw-lines, .bg-swatch.sw-paper { background-size: auto; }
-.bg-swatch.sw-dots { background-size: 10px 10px; } .bg-swatch.sw-grid { background-size: 12px 12px; } .bg-swatch.sw-paper { background-size: 5px 5px, 7px 7px; }
+.bg-swatch.sw-checks, html[data-bg="checks"] { background-image: conic-gradient(color-mix(in srgb, var(--pat) 45%, transparent) 25%, transparent 0 50%, color-mix(in srgb, var(--pat) 45%, transparent) 0 75%, transparent 0); background-size: 36px 36px; }
+.bg-swatch.sw-dots, .bg-swatch.sw-grid, .bg-swatch.sw-lines, .bg-swatch.sw-checks { background-size: auto; }
+.bg-swatch.sw-dots { background-size: 10px 10px; } .bg-swatch.sw-grid { background-size: 12px 12px; } .bg-swatch.sw-checks { background-size: 14px 14px; }
+/* Plain background in a color of your own (the round chip on the Plain tile). */
+html[data-bg="plain"][data-bgcolor] { background-color: var(--plain-bg); }
+.bg-swatch.sw-plain { background-color: var(--plain-bg, var(--bg)); }
+.bg-plain-wrap { position: relative; display: grid; }
+.bg-color-chip { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; cursor: pointer;
+  background: conic-gradient(#f44, #fb3, #4c6, #39f, #a5f, #f44); box-shadow: 0 0 0 2px var(--bg), var(--shadow); }
+.bg-color-chip input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.bg-color-reset { position: absolute; top: 4px; left: 4px; width: 22px; height: 22px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer; }
+.bg-color-reset:hover { color: var(--fg); background: var(--hover); }
 .bg-swatch.sw-image { background-image: var(--bg-img, linear-gradient(135deg, var(--line), var(--bg))); }
 :root { --pat: rgba(0,0,0,.13); --bg-strength: .35; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --pat: rgba(255,255,255,.13); } }
 :root[data-theme="dark"] { --pat: rgba(255,255,255,.13); }
 :root[data-palette]:not([data-dark]) { --pat: rgba(0,0,0,.13); }
 :root[data-palette][data-dark] { --pat: rgba(255,255,255,.13); }
-html[data-bg="dots"], html[data-bg="grid"], html[data-bg="lines"], html[data-bg="paper"] { background-attachment: fixed; }
+html[data-bg="dots"], html[data-bg="grid"], html[data-bg="lines"], html[data-bg="checks"] { background-attachment: fixed; }
 html[data-bg="image"] body::before {
   content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background: var(--bg-img) center / cover no-repeat; opacity: var(--bg-strength);
