@@ -60,6 +60,8 @@ const UI_ICONS = {
   keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   smart: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M10.5 7.5v6M7.5 10.5h6"/>',
   link: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  shuffle: '<path d="M4 7h3.5c2 0 3 1 4.5 3.5S14.5 17 16.5 17H20M4 17h3.5c1.2 0 2-.4 2.8-1.2M14 8.2c.7-.8 1.5-1.2 2.5-1.2H20M17 4l3 3-3 3M17 14l3 3-3 3"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   alert: '<path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.1"/>',
   tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.4"/>',
@@ -545,8 +547,24 @@ const SHORTCUTS = {
   Delete: { keys: 'Delete', label: 'Move the selection to the Trash', run: () => { if (S.sel.size && S.view !== 'trash') bulk('trash'); } },
   t: { keys: 'T', label: 'Switch Day / Night / System', run: () => $('#theme-btn').click() },
   b: { keys: 'B', label: 'Show or hide the sidebar', run: () => $('#menu-btn').click() },
+  o: { keys: 'O', label: 'Open the crumb under the mouse (or the selected one)', run: () => { const b = targetCrumb(); if (b) window.open(b.url, '_blank', 'noopener'); } },
+  c: { keys: 'C', label: 'Copy the link of the crumb under the mouse', run: async () => {
+    const b = targetCrumb(); if (!b) return;
+    try { await navigator.clipboard.writeText(b.url); toast('Link copied'); } catch { toast("Couldn't copy the link"); }
+  } },
+  r: { keys: 'R', label: 'Surprise me: open a random crumb from this view', run: () => openRandomCrumb() },
+  w: { keys: 'W', label: 'Show what you added this week', run: () => selectView('recent') },
   '?': { keys: '?', label: 'This list', run: () => showShortcuts() },
 };
+// Surprise me: a random crumb from what is shown now (or everything).
+function openRandomCrumb() {
+  const pool = S.list.filter((b) => !b.deleted && inView(b));
+  const list = pool.length ? pool : S.list.filter((b) => !b.deleted);
+  if (!list.length) return toast('No crumbs yet');
+  const b = list[Math.floor(Math.random() * list.length)];
+  window.open(b.url, '_blank', 'noopener');
+  toast('Opened: ' + (b.name || b.url));
+}
 function showShortcuts() {
   const rows = [
     ...Object.values(SHORTCUTS).map((s) => [s.keys, s.label]),
@@ -991,6 +1009,8 @@ function card(b) {
 }
 
 let viewSet = new Set();
+// "Added this week": crumbs saved in the last 7 days (created is in seconds).
+const recentSince = () => Math.floor(Date.now() / 1000) - 7 * 86400;
 function inView(b) {
   if (S.view === 'trash') return !!b.deleted;
   if (b.deleted) return false;
@@ -998,6 +1018,7 @@ function inView(b) {
   if (S.view === 0) return !b.folderId || !S.fmap.has(b.folderId);
   if (S.view === 'broken') return b.link === 2;
   if (S.view === 'dupes') return duplicateIds().has(b.id);
+  if (S.view === 'recent') return (b.created || 0) >= recentSince();
   if (typeof S.view === 'string' && S.view.startsWith('tag:')) return (b.tags || []).includes(S.view.slice(4));
   if (typeof S.view === 'string' && S.view.startsWith('smart:')) { const f = smartById(S.view); return !!f && matchesSearch(b, smartTerms(f.query)); }
   return viewSet.has(b.folderId);
@@ -1009,6 +1030,7 @@ function viewTitle() {
   if (S.view === 'trash') return 'Trash';
   if (S.view === 'broken') return 'Broken links';
   if (S.view === 'dupes') return 'Duplicates';
+  if (S.view === 'recent') return 'Added this week';
   if (typeof S.view === 'string' && S.view.startsWith('tag:')) return '#' + S.view.slice(4);
   if (typeof S.view === 'string' && S.view.startsWith('smart:')) return smartById(S.view)?.name || 'Smart folder';
   return folderPath(S.view);
@@ -1268,6 +1290,12 @@ function cardMenu(e, b) {
     many ? null : item('link', 'Open in new tab', () => window.open(b.url, '_blank', 'noopener')),
     many ? null : item('copy', 'Copy link', async () => {
       try { await navigator.clipboard.writeText(b.url); toast('Link copied'); } catch { toast("Couldn't copy the link"); }
+    }),
+    item('copy', many ? 'Copy links' + n : 'Copy as Markdown', async () => {
+      const list = many ? S.list.filter((x) => S.sel.has(x.id)) : [b];
+      const lines = list.map((x) => `[${(x.name || x.url).replace(/[[\]]/g, '')}](${x.url})`);
+      try { await navigator.clipboard.writeText(many ? lines.map((l) => '- ' + l).join('\n') : lines[0]); toast(many ? 'Links copied as a Markdown list' : 'Copied as Markdown'); }
+      catch { toast("Couldn't copy"); }
     }),
     many ? null : sep(),
     many ? null : item('edit', 'Edit', () => openEditor(b)),
@@ -1694,10 +1722,12 @@ function renderTree() {
   dropBookmarksOn(trashRow, (ids) => bulk('trash', {}, ids));
   const broken = S.list.filter((b) => b.link === 2).length;
   const dupes = duplicateIds().size;
+  const recent = S.list.filter((b) => (b.created || 0) >= recentSince()).length;
 
   const top = (S.kids.get(0) || []).map((f) => folderNode(f, 0, tabsIn));
   const parts = [
     simpleRow(null, 'all', 'All crumbs', S.list.length),
+    recent ? simpleRow('recent', 'clock', 'Added this week', recent) : null,
     uncategorizedNode(tabsIn.get(0) || []),
     ...smartRows(),
     trashRow,
