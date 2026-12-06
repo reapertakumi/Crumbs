@@ -102,7 +102,7 @@ function writeStore(key, val) {
 
 const prefs = Object.assign(
   {
-    theme: 'system', palette: 'mono', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', bg: 'plain', bgBW: true, bgStrength: 35,
+    theme: 'system', palette: 'mono', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
     newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: false, sideTab: 'folders',
     peek: false, peekDelay: 1500, startAt: 'all', lastView: null,
   },
@@ -165,6 +165,7 @@ function applyPrefs() {
   root.style.setProperty('--card-min', px + 'px');
   root.dataset.size = px < 210 ? 's' : px > 300 ? 'l' : 'm';
   root.dataset.layout = prefs.layout;
+  root.dataset.skin = prefs.skin || 'classic';
   const img = prefs.bg === 'image' ? readBgImage() : '';
   root.dataset.bg = prefs.bg === 'image' && !img ? 'plain' : prefs.bg;
   root.toggleAttribute('data-bgbw', !!prefs.bgBW);
@@ -3371,7 +3372,7 @@ function openSettings() {
   $('#settings').showModal();
 }
 
-const SEGMENTS = [['#set-theme', 'theme'], ['#set-layout', 'layout'], ['#set-bg', 'bg'], ['#set-start', 'startAt']];
+const SEGMENTS = [['#set-theme', 'theme'], ['#set-layout', 'layout'], ['#set-skin', 'skin'], ['#set-bg', 'bg'], ['#set-start', 'startAt']];
 
 function renderSettings() {
   for (const [id, key] of SEGMENTS) {
@@ -3652,7 +3653,7 @@ $('#reset-settings').addEventListener('click', async () => {
   if (!ok) return;
   try { ['crumbs.prefs', 'crumbs.tree', 'crumbs.bgimg'].forEach((k) => localStorage.removeItem(k)); } catch { /* storage blocked */ }
   Object.assign(prefs, {
-    theme: 'system', palette: 'mono', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', bg: 'plain', bgBW: true, bgStrength: 35,
+    theme: 'system', palette: 'mono', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
     newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: false, sideTab: 'folders', sideW: 296,
     fields: Object.fromEntries(FIELDS.map(([k, , on]) => [k, on])),
   });
