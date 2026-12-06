@@ -148,7 +148,6 @@ func migrate(db *sql.DB) error {
 		{"bookmarks", "link_error", "TEXT NOT NULL DEFAULT ''"},
 		{"bookmarks", "link_checked", "INTEGER NOT NULL DEFAULT 0"},
 		{"bookmarks", "pinned", "INTEGER NOT NULL DEFAULT 0"},
-		{"bookmarks", "read_later", "INTEGER NOT NULL DEFAULT 0"},
 		{"folders", "color", "TEXT NOT NULL DEFAULT ''"},
 		{"folders", "icon", "TEXT NOT NULL DEFAULT ''"},
 		{"folders", "position", "INTEGER NOT NULL DEFAULT 0"},

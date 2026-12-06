@@ -32,11 +32,10 @@ type Bookmark struct {
 	LinkChecked int64    `json:"linkChecked,omitempty"`
 	Pinned      bool     `json:"pinned"` // a favorite: kept at the top
 	Copied      int64    `json:"copied,omitempty"` // when the page copy was saved (0 = none)
-	ReadLater   bool     `json:"readLater"`        // on the Read later list
 }
 
 const bmCols = `id, folder_id, name, url, description, thumb_ver, icon_ver, created_at, updated_at, deleted_at,
-	tags, thumb_manual, link_status, link_error, link_checked, pinned, read_later,
+	tags, thumb_manual, link_status, link_error, link_checked, pinned,
 	COALESCE((SELECT c.saved_at FROM page_copies c WHERE c.bookmark_id = bookmarks.id), 0)`
 
 // Bookmarks in the trash are deleted for good after this long.
@@ -47,16 +46,15 @@ type scanner interface{ Scan(dest ...any) error }
 func scanBookmark(s scanner) (*Bookmark, error) {
 	var b Bookmark
 	var folder sql.NullInt64
-	var tv, iv, manual, pinned, later int64
+	var tv, iv, manual, pinned int64
 	var tags string
 	if err := s.Scan(&b.ID, &folder, &b.Name, &b.URL, &b.Description, &tv, &iv, &b.Created, &b.Updated, &b.Deleted,
-		&tags, &manual, &b.Link, &b.LinkError, &b.LinkChecked, &pinned, &later, &b.Copied); err != nil {
+		&tags, &manual, &b.Link, &b.LinkError, &b.LinkChecked, &pinned, &b.Copied); err != nil {
 		return nil, err
 	}
 	b.Tags = splitTags(tags)
 	b.ThumbManual = manual == 1
 	b.Pinned = pinned == 1
-	b.ReadLater = later == 1
 	if folder.Valid {
 		f := folder.Int64
 		b.FolderID = &f

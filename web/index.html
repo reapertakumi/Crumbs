@@ -140,7 +140,7 @@
           <div class="menu right" role="menu" id="me-menu"></div>
         </div>
         <div class="dd" id="undo-dd">
-          <button class="icon-btn" type="button" data-dd aria-haspopup="menu" aria-expanded="false" id="undo-btn" aria-label="Recent actions" title="Recent actions" hidden>
+          <button class="icon-btn" type="button" data-dd aria-haspopup="menu" aria-expanded="false" id="undo-btn" aria-label="Recent actions" title="Recent actions">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.7"/><path d="M4 4v4.7h4.7M12 8v4l3 2"/></svg>
           </button>
           <div class="menu right undo-menu" role="menu" id="undo-menu"></div>
@@ -172,6 +172,7 @@
     </aside>
 
     <main class="main" id="main">
+      <section id="home-top" hidden></section>
       <div class="view-head">
         <h2 id="view-title">All crumbs</h2>
         <span class="muted" id="view-count"></span>
@@ -181,9 +182,9 @@
         <span class="spacer"></span>
         <button class="btn small" type="button" id="view-empty" hidden>Empty trash</button>
       </div>
-      <section id="home" class="home" hidden></section>
       <section id="grid" class="grid"></section>
       <p id="empty" class="empty" hidden></p>
+      <section id="home-bottom" hidden></section>
     </main>
   </div>
 
@@ -236,15 +237,6 @@
   </dialog>
 
   <!-- Keyboard shortcuts -->
-  <dialog id="keys-dlg" class="narrow" aria-labelledby="keys-title">
-    <div class="modal-body">
-      <div class="modal-head">
-        <h2 id="keys-title">Keyboard shortcuts</h2>
-        <button class="icon-btn" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-      </div>
-      <div class="keys-list" id="keys-list"></div>
-    </div>
-  </dialog>
 
   <!-- Bulk edit: many crumbs at once -->
   <dialog id="bulk-dlg" class="narrow" aria-labelledby="bulk-title">
@@ -437,147 +429,180 @@
   </dialog>
 
   <!-- Settings (saved in this browser) -->
-  <dialog id="settings" class="narrow">
+  <dialog id="undo-dlg" class="narrow" aria-labelledby="undo-title">
     <div class="modal-body">
       <div class="modal-head">
-        <h2>Settings</h2>
+        <h2 id="undo-title">Undo history</h2>
         <button class="icon-btn" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
-      <div class="setting">
-        <div class="setting-label">Theme</div>
-        <div class="seg" id="set-theme">
-          <button type="button" data-v="system">System</button>
-          <button type="button" data-v="light">Light</button>
-          <button type="button" data-v="dark">Dark</button>
-        </div>
-      </div>
-      <div class="setting">
-        <div class="setting-label">App style</div>
-        <div class="seg" id="set-skin">
-          <button type="button" data-v="classic">Classic</button>
-          <button type="button" data-v="media">Media</button>
-          <button type="button" data-v="bold">Bold</button>
-          <button type="button" data-v="editorial">Editorial</button>
-          <button type="button" data-v="soft">Soft</button>
-        </div>
-      </div>
-      <div class="setting">
-        <label class="setting-label" for="set-palette">Colors</label>
-        <select id="set-palette">
-          <option value="mono">Black &amp; white</option>
-          <option value="cappuccino">Cappuccino</option>
-          <option value="paper">Paper</option>
-          <option value="forest">Forest</option>
-          <option value="ocean">Ocean</option>
-          <option value="nord">Nord</option>
-          <option value="rose">Rose</option>
-          <option value="midnight">Midnight</option>
-          <option value="matcha">Matcha</option>
-          <option value="lavender">Lavender</option>
-          <option value="sakura">Sakura</option>
-          <option value="sand">Sand</option>
-          <option value="slate">Slate</option>
-          <option value="solarized">Solarized</option>
-          <option value="gruvbox">Gruvbox</option>
-          <option value="dracula">Dracula</option>
-          <option value="contrast">High contrast</option>
-          <option value="amoled">AMOLED black</option>
-        </select>
-      </div>
-      <div class="setting">
-        <div class="setting-label">Accent color</div>
-        <div class="accent-row" id="set-accent"></div>
-        <label class="switch"><input type="checkbox" id="set-ftint"> Folder colors on cards</label>
-      </div>
-      <div class="setting">
-        <div class="setting-label">Background</div>
-        <div class="bg-grid" id="set-bg">
-          <div class="bg-plain-wrap">
-            <button type="button" data-v="plain"><span class="bg-swatch sw-plain" id="bg-plain-swatch"></span>Plain</button>
-            <label class="bg-color-chip" title="Pick a color for the plain background"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><input type="color" id="bg-color" aria-label="Pick a color for the plain background"></label>
-            <button type="button" class="bg-color-reset" id="bg-color-reset" title="Back to the theme's color" aria-label="Back to the theme's color" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+      <p class="muted small">Your last 10 changes in this tab. Each can be undone once.</p>
+      <div class="undo-list" id="undo-list"></div>
+    </div>
+  </dialog>
+
+  <dialog id="settings" class="settings-dlg" aria-label="Settings">
+    <div class="set-layout">
+      <nav class="set-tabs" role="tablist" aria-label="Settings">
+        <h2>Settings</h2>
+        <button type="button" role="tab" data-tab="appearance">Appearance</button>
+        <button type="button" role="tab" data-tab="behavior">Behavior</button>
+        <button type="button" role="tab" data-tab="maintenance">Maintenance</button>
+        <button type="button" role="tab" data-tab="shortcuts">Shortcuts</button>
+        <button type="button" role="tab" data-tab="reset">Reset</button>
+        <span class="set-marker" aria-hidden="true"></span>
+      </nav>
+      <div class="set-panes">
+        <button class="icon-btn set-close" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <section class="set-pane" data-pane="appearance" role="tabpanel" hidden>
+        <h3 class="pane-title">Appearance</h3>
+
+          <div class="setting">
+            <div class="setting-label">Theme</div>
+            <div class="seg" id="set-theme">
+              <button type="button" data-v="system">System</button>
+              <button type="button" data-v="light">Light</button>
+              <button type="button" data-v="dark">Dark</button>
+            </div>
           </div>
-          <button type="button" data-v="dots"><span class="bg-swatch sw-dots"></span>Dots</button>
-          <button type="button" data-v="grid"><span class="bg-swatch sw-grid"></span>Grid</button>
-          <button type="button" data-v="lines"><span class="bg-swatch sw-lines"></span>Lines</button>
-          <button type="button" data-v="checks"><span class="bg-swatch sw-checks"></span>Checks</button>
-          <button type="button" data-v="image"><span class="bg-swatch sw-image" id="bg-image-swatch"></span>Photo</button>
-        </div>
-        <div class="bg-image-opts" id="bg-image-opts" hidden>
-          <div class="row wrap">
-            <label class="btn small file-btn">Choose a photo<input type="file" id="bg-file" accept="image/*" hidden></label>
-            <label class="check"><input type="checkbox" id="bg-bw"> Black &amp; white</label>
+          <div class="setting">
+            <div class="setting-label">App style</div>
+            <div class="seg" id="set-skin">
+              <button type="button" data-v="classic">Classic</button>
+              <button type="button" data-v="media">Media</button>
+              <button type="button" data-v="bold">Bold</button>
+              <button type="button" data-v="editorial">Editorial</button>
+              <button type="button" data-v="soft">Soft</button>
+            </div>
           </div>
-          <label class="range">Strength <input type="range" id="bg-strength" min="10" max="100" step="5"></label>
-        </div>
-      </div>
-      <div class="setting">
-        <label class="switch"><input type="checkbox" id="set-newtab"> Open crumbs in a new tab</label>
-      </div>
-      <div class="setting">
-        <label class="switch"><input type="checkbox" id="set-peek"> Preview a crumb when resting the mouse on it</label>
-        <label class="range peek-range" id="peek-range">After
-          <input type="range" id="set-peek-delay" min="500" max="5000" step="250" aria-describedby="peek-delay-val">
-          <span class="muted small" id="peek-delay-val"></span>
-        </label>
-      </div>
-      <div class="setting">
-        <div class="setting-label">Open Crumbs at</div>
-        <div class="seg" id="set-start">
-          <button type="button" data-v="home">Home</button>
-          <button type="button" data-v="all">All crumbs</button>
-          <button type="button" data-v="last">Last place visited</button>
-        </div>
-      </div>
-      <p class="muted small">Look and behavior follow your account. Card size, sidebar width and where you were stay on this device.</p>
+          <div class="setting">
+            <label class="setting-label" for="set-palette">Colors</label>
+            <select id="set-palette">
+              <option value="mono">Black &amp; white</option>
+              <option value="cappuccino">Cappuccino</option>
+              <option value="paper">Paper</option>
+              <option value="forest">Forest</option>
+              <option value="ocean">Ocean</option>
+              <option value="nord">Nord</option>
+              <option value="rose">Rose</option>
+              <option value="midnight">Midnight</option>
+              <option value="matcha">Matcha</option>
+              <option value="lavender">Lavender</option>
+              <option value="sakura">Sakura</option>
+              <option value="sand">Sand</option>
+              <option value="slate">Slate</option>
+              <option value="solarized">Solarized</option>
+              <option value="gruvbox">Gruvbox</option>
+              <option value="dracula">Dracula</option>
+              <option value="contrast">High contrast</option>
+              <option value="amoled">AMOLED black</option>
+            </select>
+          </div>
+          <div class="setting">
+            <div class="setting-label">Accent color</div>
+            <div class="accent-row" id="set-accent"></div>
+            <label class="switch"><input type="checkbox" id="set-ftint"> Folder colors on cards</label>
+          </div>
+          <div class="setting">
+            <div class="setting-label">Background</div>
+            <div class="bg-grid" id="set-bg">
+              <div class="bg-plain-wrap">
+                <button type="button" data-v="plain"><span class="bg-swatch sw-plain" id="bg-plain-swatch"></span>Plain</button>
+                <label class="bg-color-chip" title="Pick a color for the plain background"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><input type="color" id="bg-color" aria-label="Pick a color for the plain background"></label>
+                <button type="button" class="bg-color-reset" id="bg-color-reset" title="Back to the theme's color" aria-label="Back to the theme's color" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+              </div>
+              <button type="button" data-v="dots"><span class="bg-swatch sw-dots"></span>Dots</button>
+              <button type="button" data-v="grid"><span class="bg-swatch sw-grid"></span>Grid</button>
+              <button type="button" data-v="lines"><span class="bg-swatch sw-lines"></span>Lines</button>
+              <button type="button" data-v="checks"><span class="bg-swatch sw-checks"></span>Checks</button>
+              <button type="button" data-v="image"><span class="bg-swatch sw-image" id="bg-image-swatch"></span>Photo</button>
+            </div>
+            <div class="bg-image-opts" id="bg-image-opts" hidden>
+              <div class="row wrap">
+                <label class="btn small file-btn">Choose a photo<input type="file" id="bg-file" accept="image/*" hidden></label>
+                <label class="check"><input type="checkbox" id="bg-bw"> Black &amp; white</label>
+              </div>
+              <label class="range">Strength <input type="range" id="bg-strength" min="10" max="100" step="5"></label>
+            </div>
+          </div>
+      </section>
+      <section class="set-pane" data-pane="behavior" role="tabpanel" hidden>
+        <h3 class="pane-title">Behavior</h3>
+          <div class="setting">
+            <label class="switch"><input type="checkbox" id="set-newtab"> Open crumbs in a new tab</label>
+          </div>
+          <div class="setting">
+            <label class="switch"><input type="checkbox" id="set-peek"> Preview a crumb when resting the mouse on it</label>
+            <label class="range peek-range" id="peek-range">After
+              <input type="range" id="set-peek-delay" min="500" max="5000" step="250" aria-describedby="peek-delay-val">
+              <span class="muted small" id="peek-delay-val"></span>
+            </label>
+          </div>
+          <div class="setting">
+            <div class="setting-label">Open Crumbs at</div>
+            <div class="seg" id="set-start">
+              <button type="button" data-v="all">Home</button>
+              <button type="button" data-v="last">Last place visited</button>
+            </div>
+          </div>
+          <p class="muted small">Look and behavior follow your account. Card size, sidebar width and where you were stay on this device.</p>
 
-      <div class="section">
-        <h3>Maintenance</h3>
-        <div class="maint-row">
-          <div><strong>Refresh all previews</strong>
-            <span class="muted small">Fetches fresh thumbnails and icons for every crumb. Thumbnails you uploaded or pasted yourself are kept.</span></div>
-          <button class="btn small" type="button" id="refresh-all">Refresh</button>
-        </div>
-        <p class="muted small maint-status" id="refresh-status"></p>
-        <div class="maint-row">
-          <div><strong>Check for broken links</strong>
-            <span class="muted small">The Pi visits every link once and marks the ones that no longer work.</span></div>
-          <button class="btn small" type="button" id="check-links">Check now</button>
-        </div>
-        <p class="muted small maint-status" id="check-status"></p>
-        <div class="maint-row" id="copy-all-row">
-          <div><strong>Save copies of all crumbs</strong>
-            <span class="muted small">Older crumbs get a readable copy of their page too, so you can still read them if the site goes away. It runs slowly in the background, about one page a second.</span></div>
-          <button class="btn small" type="button" id="copy-all">Save copies</button>
-        </div>
-        <p class="muted small maint-status" id="copy-all-status"></p>
-      </div>
+          <div class="section">
+            <h3>Duplicates</h3>
+            <label class="switch"><input type="checkbox" id="dup-on"> Remove duplicates</label>
+            <div class="dup-modes" id="dup-modes" hidden>
+              <label class="radio"><input type="radio" name="dup-mode" value="all">
+                <span><strong>Everywhere</strong><span class="muted small">A link can only be saved once.</span></span></label>
+              <label class="radio"><input type="radio" name="dup-mode" value="folder">
+                <span><strong>Not across folders</strong><span class="muted small">The same link may be in different folders, but only once per folder.</span></span></label>
+              <button class="btn small" type="button" id="dup-clean">Clean up now</button>
+            </div>
+            <p class="muted small">Saved to your account. Extra copies go to the Trash, so nothing is lost.</p>
+          </div>
 
-      <div class="section">
-        <h3>Duplicates</h3>
-        <label class="switch"><input type="checkbox" id="dup-on"> Remove duplicates</label>
-        <div class="dup-modes" id="dup-modes" hidden>
-          <label class="radio"><input type="radio" name="dup-mode" value="all">
-            <span><strong>Everywhere</strong><span class="muted small">A link can only be saved once.</span></span></label>
-          <label class="radio"><input type="radio" name="dup-mode" value="folder">
-            <span><strong>Not across folders</strong><span class="muted small">The same link may be in different folders, but only once per folder.</span></span></label>
-          <button class="btn small" type="button" id="dup-clean">Clean up now</button>
-        </div>
-        <p class="muted small">Saved to your account. Extra copies go to the Trash, so nothing is lost.</p>
-      </div>
+      </section>
+      <section class="set-pane" data-pane="maintenance" role="tabpanel" hidden>
+        <h3 class="pane-title">Maintenance</h3>
+          <div class="section first">
+            <div class="maint-row">
+              <div><strong>Refresh all previews</strong>
+                <span class="muted small">Fetches fresh thumbnails and icons for every crumb. Thumbnails you uploaded or pasted yourself are kept.</span></div>
+              <button class="btn small" type="button" id="refresh-all">Refresh</button>
+            </div>
+            <p class="muted small maint-status" id="refresh-status"></p>
+            <div class="maint-row">
+              <div><strong>Check for broken links</strong>
+                <span class="muted small">The Pi visits every link once and marks the ones that no longer work.</span></div>
+              <button class="btn small" type="button" id="check-links">Check now</button>
+            </div>
+            <p class="muted small maint-status" id="check-status"></p>
+            <div class="maint-row" id="copy-all-row">
+              <div><strong>Save copies of all crumbs</strong>
+                <span class="muted small">Older crumbs get a readable copy of their page too, so you can still read them if the site goes away. It runs slowly in the background, about one page a second.</span></div>
+              <button class="btn small" type="button" id="copy-all">Save copies</button>
+            </div>
+            <p class="muted small maint-status" id="copy-all-status"></p>
+          </div>
 
-      <div class="section">
-        <h3>Reset</h3>
-        <div class="maint-row danger-row">
-          <div><strong>Reset all settings</strong>
-            <span class="muted small">Theme, card size, layout, background, sort order, sidebar and the duplicate rule go back to how they were at the start. Your bookmarks stay.</span></div>
-          <button class="btn small" type="button" id="reset-settings">Reset</button>
-        </div>
-        <div class="maint-row danger-row">
-          <div><strong>Delete everything</strong>
-            <span class="muted small">Deletes all your crumbs (including the Trash), all folders and all tags for good. Your account and settings stay. Download an export or backup first if you might want them back.</span></div>
-          <button class="btn small" type="button" id="remove-all">Delete all</button>
-        </div>
+      </section>
+      <section class="set-pane" data-pane="shortcuts" role="tabpanel" hidden>
+        <h3 class="pane-title">Keyboard shortcuts</h3>
+          <div class="keys-list" id="keys-list"></div>
+      </section>
+      <section class="set-pane" data-pane="reset" role="tabpanel" hidden>
+        <h3 class="pane-title">Reset</h3>
+          <div class="section first">
+            <div class="maint-row danger-row">
+              <div><strong>Reset all settings</strong>
+                <span class="muted small">Theme, card size, layout, background, sort order, sidebar and the duplicate rule go back to how they were at the start. Your bookmarks stay.</span></div>
+              <button class="btn small" type="button" id="reset-settings">Reset</button>
+            </div>
+            <div class="maint-row danger-row">
+              <div><strong>Delete everything</strong>
+                <span class="muted small">Deletes all your crumbs (including the Trash), all folders and all tags for good. Your account and settings stay. Download an export or backup first if you might want them back.</span></div>
+              <button class="btn small" type="button" id="remove-all">Delete all</button>
+            </div>
+          </div>
+      </section>
       </div>
     </div>
   </dialog>
