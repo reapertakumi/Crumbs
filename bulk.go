@@ -72,7 +72,7 @@ func (a *App) handleBulk(w http.ResponseWriter, r *http.Request, who *Who) {
 			jsonErr(w, http.StatusBadRequest, "give the tag a name")
 			return
 		}
-	case "trash", "restore", "delete":
+	case "trash", "restore", "delete", "pin", "unpin":
 	default:
 		jsonErr(w, http.StatusBadRequest, "unknown action")
 		return
@@ -120,6 +120,8 @@ func (a *App) handleBulk(w http.ResponseWriter, r *http.Request, who *Who) {
 			_, err = tx.Exec(`UPDATE bookmarks SET deleted_at = ? WHERE id = ? AND deleted_at = 0`, now, id)
 		case "restore":
 			_, err = tx.Exec(`UPDATE bookmarks SET deleted_at = 0 WHERE id = ?`, id)
+		case "pin", "unpin":
+			_, err = tx.Exec(`UPDATE bookmarks SET pinned = ? WHERE id = ?`, map[bool]int{true: 1}[in.Action == "pin"], id)
 		case "delete":
 			_, err = tx.Exec(`DELETE FROM bookmarks WHERE id = ?`, id)
 			gone = append(gone, id)
@@ -257,6 +259,9 @@ func (a *App) handleTagEdit(w http.ResponseWriter, r *http.Request, who *Who) {
 		if *in.Color == "" {
 			delete(colors, tag)
 		} else {
+			if _, ok := colors[tag]; !ok && len(colors) >= 1000 {
+				return // a sane cap: nobody colors more than 1000 tags
+			}
 			colors[tag] = strings.ToLower(*in.Color)
 		}
 		a.saveTagColors(who.ID, colors)

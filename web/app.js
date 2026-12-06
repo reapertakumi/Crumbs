@@ -39,6 +39,8 @@ const UI_ICONS = {
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3"/>',
   restore: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+  keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   smart: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M10.5 7.5v6M7.5 10.5h6"/>',
   link: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
@@ -492,12 +494,47 @@ document.addEventListener('keydown', (e) => {
     setSidebar(false);
     return;
   }
-  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (document.querySelector('dialog[open]') || $('#app').hidden) return;
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable) return;
+  const fn = SHORTCUTS[e.key] || SHORTCUTS[e.key.toLowerCase()];
+  if (!fn) return;
   e.preventDefault();
-  q.focus();
+  fn.run();
 });
+
+// ---- keyboard shortcuts (press ? for the list) ----
+let hoverCardId = null;
+$('#grid').addEventListener('mouseover', (e) => { const c = e.target.closest('.card'); hoverCardId = c ? Number(c.dataset.id) : null; });
+$('#grid').addEventListener('mouseleave', () => { hoverCardId = null; });
+// The crumb a shortcut acts on: the one under the mouse, or the only selected one.
+function targetCrumb() {
+  const id = hoverCardId ?? (S.sel.size === 1 ? [...S.sel][0] : null);
+  return S.list.find((b) => b.id === id) || null;
+}
+const SHORTCUTS = {
+  '/': { keys: '/', label: 'Search', run: () => q.focus() },
+  n: { keys: 'N', label: 'New bookmark', run: () => openEditor() },
+  f: { keys: 'F', label: 'New folder', run: () => runAction('add-folder') },
+  e: { keys: 'E', label: 'Edit the crumb under the mouse (or the selected one)', run: () => { const b = targetCrumb(); if (b) openEditor(b); } },
+  p: { keys: 'P', label: 'Favorite / unfavorite (selection or crumb under the mouse)', run: () => {
+    if (S.sel.size) return togglePinSelection();
+    const b = targetCrumb(); if (b) bulk(b.pinned ? 'unpin' : 'pin', {}, [b.id]);
+  } },
+  Delete: { keys: 'Delete', label: 'Move the selection to the Trash', run: () => { if (S.sel.size && S.view !== 'trash') bulk('trash'); } },
+  t: { keys: 'T', label: 'Switch Day / Night / System', run: () => $('#theme-btn').click() },
+  b: { keys: 'B', label: 'Show or hide the sidebar', run: () => $('#menu-btn').click() },
+  '?': { keys: '?', label: 'This list', run: () => showShortcuts() },
+};
+function showShortcuts() {
+  const rows = [
+    ...Object.values(SHORTCUTS).map((s) => [s.keys, s.label]),
+    ['Ctrl + A', 'Select every crumb shown'], ['Esc', 'Clear the selection, close a menu or window'],
+    ['Ctrl + scroll', 'Make the cards bigger or smaller'], ['Right-click', 'Menu for a crumb'],
+  ];
+  $('#keys-list').replaceChildren(...rows.map(([k, l]) => h('div', { class: 'key-row' }, h('kbd', { text: k }), h('span', { text: l }))));
+  $('#keys-dlg').showModal();
+}
 
 function runAction(name) {
   switch (name) {
@@ -508,6 +545,7 @@ function runAction(name) {
     case 'admin': return openAdmin();
     case 'profile': return openProfile();
     case 'settings': return openSettings();
+    case 'shortcuts': return showShortcuts();
     case 'signout': return signOut();
     case 'signin': return showAuth('login', true);
     case 'io': return openIO(null);
@@ -590,11 +628,12 @@ function renderMe() {
       h('span', { class: 'muted small', text: S.guest ? `Using ${nameOf(S.me)}'s crumbs` : `@${S.me.username}${S.me.isAdmin ? ' · Admin' : ''}` })),
     meStorage());
   const items = S.guest
-    ? [item('settings', 'gear', 'Settings'), h('hr'), item('signin', 'logout', 'Sign in')]
+    ? [item('settings', 'gear', 'Settings'), item('shortcuts', 'keyboard', 'Keyboard shortcuts'), h('hr'), item('signin', 'logout', 'Sign in')]
     : [S.me.isAdmin ? item('admin', 'shield', 'Admin') : null,
        item('profile', 'user', 'Profile'),
        item('io', 'swap', 'Import / export'),
        item('settings', 'gear', 'Settings'),
+       item('shortcuts', 'keyboard', 'Keyboard shortcuts'),
        h('hr'),
        item('signout', 'logout', 'Sign out')];
   $('#me-menu').replaceChildren(head, h('hr'), ...items.filter(Boolean));
@@ -614,9 +653,11 @@ const currentSort = () => SORTS.find((s) => s.key === prefs.sort.key) || SORTS[1
 const dirText = (s, dir) => (s.num ? (dir === 'asc' ? 'Oldest first' : 'Newest first') : (dir === 'asc' ? 'A to Z' : 'Z to A'));
 
 function sorted(list) {
+  if (S.view === 'dupes') return [...list].sort((a, b) => coll.compare(sameLinkKey(a.url), sameLinkKey(b.url)) || (a.created - b.created));
   const s = currentSort();
   const dir = prefs.sort.dir === 'asc' ? 1 : -1;
   return [...list].sort((a, b) => {
+    if (!!a.pinned !== !!b.pinned && !a.deleted && !b.deleted) return a.pinned ? -1 : 1; // favorites stay on top
     let c;
     if (s.num) {
       c = (s.get(a) - s.get(b)) * dir;
@@ -805,6 +846,7 @@ async function loadBookmarks() {
   S.trash = data.trash || [];
   S.trashDays = data.trashDays || 30;
   S.folders = data.folders || [];
+  hayCache = new Map();
   S.savedTags = data.tags || [];
   S.tagColors = data.tagColors || {};
   S.smart = data.smart || [];
@@ -874,7 +916,8 @@ function card(b) {
       : searchOf(b.url) ? searchThumb(searchOf(b.url), b.icon)
       : h('div', { class: 'thumb-empty' },
           b.icon ? h('img', { src: b.icon, alt: '', loading: 'lazy', ...noDrag }) : h('span', { text: firstLetter(b.name || host) })),
-    b.link === 2 && !b.deleted ? h('span', { class: 'badge-broken', title: b.linkError || 'This link seems broken' }, icon('alert'), 'Broken') : null);
+    b.link === 2 && !b.deleted ? h('span', { class: 'badge-broken', title: b.linkError || 'This link seems broken' }, icon('alert'), 'Broken') : null,
+    b.pinned && !b.deleted ? h('span', { class: 'badge-pin', title: 'Favorite (kept at the top)' }, icon('star')) : null);
   const folder = b.folderId && S.fmap.get(b.folderId);
   let tag = null;
   if (folder) {
@@ -933,6 +976,7 @@ function inView(b) {
   if (S.view === null) return true;
   if (S.view === 0) return !b.folderId || !S.fmap.has(b.folderId);
   if (S.view === 'broken') return b.link === 2;
+  if (S.view === 'dupes') return duplicateIds().has(b.id);
   if (typeof S.view === 'string' && S.view.startsWith('tag:')) return (b.tags || []).includes(S.view.slice(4));
   if (typeof S.view === 'string' && S.view.startsWith('smart:')) { const f = smartById(S.view); return !!f && matchesSearch(b, smartTerms(f.query)); }
   return viewSet.has(b.folderId);
@@ -943,6 +987,7 @@ function viewTitle() {
   if (S.view === 0) return 'Uncategorized';
   if (S.view === 'trash') return 'Trash';
   if (S.view === 'broken') return 'Broken links';
+  if (S.view === 'dupes') return 'Duplicates';
   if (typeof S.view === 'string' && S.view.startsWith('tag:')) return '#' + S.view.slice(4);
   if (typeof S.view === 'string' && S.view.startsWith('smart:')) return smartById(S.view)?.name || 'Smart folder';
   return folderPath(S.view);
@@ -954,8 +999,37 @@ function orderGrid() {
   filterGrid();
 }
 
+// Each crumb's search text is built once per load, not on every key press or
+// smart-folder count (that matters with thousands of crumbs).
+let hayCache = new Map();
+
+// Duplicates: the same link saved more than once (with or without www., https,
+// a trailing / or a #section, like the server's duplicate rule).
+function sameLinkKey(url) {
+  try {
+    const u = new URL(url);
+    return u.hostname.toLowerCase().replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + (u.search || '');
+  } catch { return (url || '').trim().toLowerCase(); }
+}
+let dupeCache = null, dupeFor = null;
+function duplicateIds() {
+  if (dupeFor === S.list) return dupeCache;
+  const groups = new Map();
+  for (const b of S.list) {
+    const k = sameLinkKey(b.url);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(b.id);
+  }
+  dupeCache = new Set([...groups.values()].filter((g) => g.length > 1).flat());
+  dupeFor = S.list;
+  return dupeCache;
+}
 function matchesSearch(b, terms) {
-  const hay = `${b.name} ${b.url} ${b.description} ${folderPath(b.folderId)}`.toLowerCase();
+  let hay = hayCache.get(b);
+  if (hay === undefined) {
+    hay = `${b.name} ${b.url} ${b.description} ${folderPath(b.folderId)}`.toLowerCase();
+    hayCache.set(b, hay);
+  }
   const tags = b.tags || [];
   return terms.every((t) => (t.startsWith('#') && t.length > 1
     ? tags.some((x) => x.startsWith(t.slice(1)))
@@ -1109,6 +1183,7 @@ function updateSelection() {
         btn('Tag…', bulkTag, 'tag'),
         S.view && String(S.view).startsWith('tag:') ? btn(`Remove #${S.view.slice(4)}`, () => bulk('removeTag', { tag: S.view.slice(4) })) : null,
         refreshMenu(),
+        btn(pinLabel(), togglePinSelection, 'star'),
         btn('Export', bulkExport, 'download'),
         btn('Trash', () => bulk('trash'), 'trash'),
       ]).filter(Boolean),
@@ -1118,7 +1193,23 @@ $('#sel-clear').addEventListener('click', clearSelection);
 
 const selectedCrumbs = () => [...S.list, ...S.trash].filter((b) => S.sel.has(b.id));
 
+// Folders you moved crumbs into lately, newest first (for one-click moves).
+function rememberFolder(id) {
+  if (!id) return;
+  prefs.recentFolders = [id, ...(prefs.recentFolders || []).filter((x) => x !== id)].slice(0, 5);
+  savePrefs();
+}
+function recentFolderItems(b) {
+  return (prefs.recentFolders || [])
+    .filter((id) => S.fmap.has(id) && id !== b.folderId).slice(0, 3)
+    .map((id) => [S.fmap.get(id), () => bulk('move', { folderId: id })]);
+}
+const selectedAllPinned = () => S.sel.size > 0 && [...S.sel].every((id) => S.list.find((b) => b.id === id)?.pinned);
+const pinLabel = () => (selectedAllPinned() ? 'Unfavorite' : 'Favorite');
+const togglePinSelection = () => bulk(selectedAllPinned() ? 'unpin' : 'pin');
+
 async function bulk(action, extra = {}, ids = [...S.sel]) {
+  if (action === 'move') rememberFolder(extra.folderId);
   // Remember where moved crumbs were, so Undo can put each one back.
   const before = action === 'move'
     ? new Map(ids.map((id) => [id, (S.list.find((b) => b.id === id) || {}).folderId || null])) : null;
@@ -1127,7 +1218,7 @@ async function bulk(action, extra = {}, ids = [...S.sel]) {
     clearSelection();
     await loadBookmarks();
     const n = r.changed;
-    const what = { move: 'Moved', trash: 'Moved to the trash:', restore: 'Restored', delete: 'Deleted', addTag: 'Tagged', removeTag: 'Untagged' }[action];
+    const what = { move: 'Moved', trash: 'Moved to the trash:', restore: 'Restored', delete: 'Deleted', addTag: 'Tagged', removeTag: 'Untagged', pin: 'Added to favorites:', unpin: 'Removed from favorites:' }[action];
     toast(`${what} ${n} crumb${n === 1 ? '' : 's'}` + (r.skipped ? ` (${r.skipped} skipped: already in that folder)` : ''),
       action === 'trash' ? { label: 'Undo', fn: () => bulk('restore', {}, ids) }
         : action === 'move' && n ? { label: 'Undo', fn: () => undoMove(before) } : null);
@@ -1159,7 +1250,9 @@ function cardMenu(e, b) {
     }),
     many ? null : sep(),
     many ? null : item('edit', 'Edit', () => openEditor(b)),
+    item('star', b.pinned ? 'Remove from favorites' : 'Add to favorites', only(() => bulk(b.pinned ? 'unpin' : 'pin'))),
     item('folder', 'Move to…' + (many ? n : ''), only(bulkMove)),
+    ...recentFolderItems(b).map(([f, fn]) => item('folder', `Move to ${f.name}`, only(fn), 'recent')),
     item('tag', 'Add tag…', only(bulkTag)),
     item('restore', 'Refresh preview', only(bulkRefresh)),
     item('restore', 'Refresh title', only(() => bulkRefreshText('name'))),
@@ -1579,6 +1672,7 @@ function renderTree() {
   const trashRow = simpleRow('trash', 'trash', 'Trash', S.trash.length);
   dropBookmarksOn(trashRow, (ids) => bulk('trash', {}, ids));
   const broken = S.list.filter((b) => b.link === 2).length;
+  const dupes = duplicateIds().size;
 
   const top = (S.kids.get(0) || []).map((f) => folderNode(f, 0, tabsIn));
   const parts = [
@@ -1587,6 +1681,7 @@ function renderTree() {
     ...smartRows(),
     trashRow,
     broken ? simpleRow('broken', 'alert', 'Broken links', broken) : null,
+    dupes ? simpleRow('dupes', 'copy', 'Duplicates', dupes) : null,
     h('div', { class: 'tree-sep' }),
   ];
   const tags = allTags();
@@ -1707,7 +1802,7 @@ function folderNode(f, depth, tabsIn) {
   node.style.setProperty('--depth', depth);
 
   const tw = twisty(hasKids, collapsed, () => toggleNode(node, tw, (c) => {
-    if (c) treeState.open.delete(f.id); else treeState.open.add(f.id);
+    if (c) treeState.open.delete(f.id); else { treeState.open.add(f.id); fillTabs(); }
   }));
   const row = h('div', { class: 'ti folder' + (S.view === f.id ? ' active' : ''), title: 'Drag to move' },
     tw,
@@ -1719,9 +1814,12 @@ function folderNode(f, depth, tabsIn) {
       actBtn('edit', 'Edit folder', () => openFolderDialog(f))));
   folderDrag(row, f);
 
-  const inner = h('div', { class: 'inner' },
-    ...subs.map((s) => folderNode(s, depth + 1, tabsIn)),
-    ...tabs.map((b) => tabRow(b, depth + 1)));
+  // A folder's crumb rows are built when it is first opened, not for every
+  // closed folder on every redraw (that was slow with thousands of crumbs).
+  const inner = h('div', { class: 'inner' }, ...subs.map((s) => folderNode(s, depth + 1, tabsIn)));
+  let filled = false;
+  const fillTabs = () => { if (!filled) { filled = true; inner.append(...tabs.map((b) => tabRow(b, depth + 1))); } };
+  if (!collapsed) fillTabs();
   node.append(row, h('div', { class: 'kids' }, inner));
   return node;
 }
@@ -1730,14 +1828,17 @@ function uncategorizedNode(tabs) {
   const collapsed = treeState.uncatClosed;
   const node = h('div', { class: 'node' + (collapsed ? ' collapsed' : '') });
   node.style.setProperty('--depth', 0);
-  const tw = twisty(tabs.length > 0, collapsed, () => toggleNode(node, tw, (c) => { treeState.uncatClosed = c; }));
+  const tw = twisty(tabs.length > 0, collapsed, () => toggleNode(node, tw, (c) => { treeState.uncatClosed = c; if (!c) fillTabs(); }));
   const row = h('div', { class: 'ti folder' + (S.view === 0 ? ' active' : '') },
     tw,
     icon('inbox', 'ico'),
     h('button', { type: 'button', class: 'label', text: 'Uncategorized', onclick: () => selectView(0) }),
     h('span', { class: 'count', text: String(tabs.length) }));
   dropBookmarksOn(row, (ids) => bulk('move', { folderId: null }, ids));
-  const inner = h('div', { class: 'inner' }, ...tabs.map((b) => tabRow(b, 1)));
+  const inner = h('div', { class: 'inner' });
+  let filled = false;
+  const fillTabs = () => { if (!filled) { filled = true; inner.append(...tabs.map((b) => tabRow(b, 1))); } };
+  if (!collapsed) fillTabs();
   node.append(row, h('div', { class: 'kids' }, inner));
   return node;
 }
@@ -3426,9 +3527,10 @@ function youTubeId(url) {
   try {
     const u = new URL(url);
     const host = u.hostname.replace(/^(www|m|music)\./, '');
-    if (host === 'youtu.be') return u.pathname.slice(1, 12);
+    const ok = (id) => (/^[\w-]{11}$/.test(id || '') ? id : '');
+    if (host === 'youtu.be') return ok(u.pathname.slice(1, 12));
     if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
-      if (u.searchParams.get('v')) return u.searchParams.get('v').slice(0, 11);
+      if (u.searchParams.get('v')) return ok(u.searchParams.get('v').slice(0, 11));
       const m = u.pathname.match(/^\/(shorts|embed|live)\/([\w-]{11})/);
       if (m) return m[2];
     }

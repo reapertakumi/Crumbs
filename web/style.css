@@ -981,3 +981,27 @@ dialog.peek[open] { animation: peek-in .32s var(--ease); }
 .peek-dates { margin-top: 10px; }
 .peek-dates:empty { display: none; }
 .peek-body .row { margin-top: 16px; }
+
+/* Favorites */
+.badge-pin { position: absolute; right: 10px; bottom: 10px; display: grid; place-items: center; width: 26px; height: 26px;
+  border-radius: 50%; background: var(--bg); color: #f5b400; box-shadow: var(--shadow); }
+.badge-pin svg { width: 15px; height: 15px; fill: currentColor; }
+html[data-layout="compact"] .badge-pin { display: none; }
+.menu button.recent { padding-left: 28px; font-size: 13px; color: var(--muted); }
+/* Keyboard shortcuts list */
+.keys-list { display: grid; gap: 8px; }
+.key-row { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+.key-row kbd { flex: none; min-width: 92px; padding: 3px 8px; border-radius: 7px; background: var(--soft);
+  box-shadow: 0 0 0 1px var(--line); font: 600 12.5px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; text-align: center; }
+
+/* Phones: the header's right side no longer slides under the logo and search. */
+@media (max-width: 640px) {
+  .top { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; padding: 0 10px; }
+  .top > .search { justify-self: end; }
+  .top-right { gap: 4px; }
+  .top-left { gap: 2px; }
+}
+@media (max-width: 420px) {
+  #theme-btn { display: none; } /* Day / Night is still in Settings */
+  .brand { padding: 4px 2px; }
+}

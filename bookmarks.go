@@ -30,10 +30,11 @@ type Bookmark struct {
 	Link        int      `json:"link"`        // link check: 0 = not checked, 1 = works, 2 = broken
 	LinkError   string   `json:"linkError,omitempty"`
 	LinkChecked int64    `json:"linkChecked,omitempty"`
+	Pinned      bool     `json:"pinned"` // a favorite: kept at the top
 }
 
 const bmCols = `id, folder_id, name, url, description, thumb_ver, icon_ver, created_at, updated_at, deleted_at,
-	tags, thumb_manual, link_status, link_error, link_checked`
+	tags, thumb_manual, link_status, link_error, link_checked, pinned`
 
 // Bookmarks in the trash are deleted for good after this long.
 const trashDays = 30
@@ -43,14 +44,15 @@ type scanner interface{ Scan(dest ...any) error }
 func scanBookmark(s scanner) (*Bookmark, error) {
 	var b Bookmark
 	var folder sql.NullInt64
-	var tv, iv, manual int64
+	var tv, iv, manual, pinned int64
 	var tags string
 	if err := s.Scan(&b.ID, &folder, &b.Name, &b.URL, &b.Description, &tv, &iv, &b.Created, &b.Updated, &b.Deleted,
-		&tags, &manual, &b.Link, &b.LinkError, &b.LinkChecked); err != nil {
+		&tags, &manual, &b.Link, &b.LinkError, &b.LinkChecked, &pinned); err != nil {
 		return nil, err
 	}
 	b.Tags = splitTags(tags)
 	b.ThumbManual = manual == 1
+	b.Pinned = pinned == 1
 	if folder.Valid {
 		f := folder.Int64
 		b.FolderID = &f

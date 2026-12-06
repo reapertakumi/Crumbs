@@ -1,0 +1,506 @@
+package main
+
+// End-to-end tests: each one starts a real Crumbs server on a temporary,
+// encrypted database and talks to it over HTTP the way the web app does.
+// Run with: go test ./...
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// ---------- harness ----------
+
+type testServer struct {
+	t   *testing.T
+	app *App
+	srv *httptest.Server
+}
+
+func newTestServer(t *testing.T) *testServer {
+	t.Helper()
+	dir := t.TempDir()
+	app := &App{dataDir: dir, imgDir: filepath.Join(dir, "img"), avatarDir: filepath.Join(dir, "avatars"),
+		limiter: newLimiter(), links: &linkJobs{jobs: map[int64]*linkJob{}}}
+	for _, d := range []string{app.imgDir, app.avatarDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := app.unlock("test-database-key"); err != nil {
+		t.Fatalf("unlock: %v", err)
+	}
+	static, err := fs.Sub(webFS, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	app.routes(mux, static)
+	srv := httptest.NewServer(app.secure(app.lockGate(mux)))
+	t.Cleanup(func() {
+		srv.Close()
+		if app.db != nil {
+			app.db.Close()
+		}
+	})
+	return &testServer{t: t, app: app, srv: srv}
+}
+
+// client is one signed-in browser (its own cookie jar).
+type client struct {
+	ts  *testServer
+	hc  *http.Client
+	who string
+}
+
+func (ts *testServer) newClient(who string) *client {
+	jar, _ := cookiejar.New(nil)
+	return &client{ts: ts, hc: &http.Client{Jar: jar}, who: who}
+}
+
+// do sends a request and decodes a JSON answer into out (when out is not nil).
+// It returns the status code.
+func (c *client) do(method, path string, body any, out any) int {
+	c.ts.t.Helper()
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequest(method, c.ts.srv.URL+path, rd)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := c.hc.Do(req)
+	if err != nil {
+		c.ts.t.Fatalf("%s %s %s: %v", c.who, method, path, err)
+	}
+	defer res.Body.Close()
+	data, _ := io.ReadAll(res.Body)
+	if out != nil && len(data) > 0 {
+		if err := json.Unmarshal(data, out); err != nil {
+			c.ts.t.Fatalf("%s %s %s: bad JSON %q: %v", c.who, method, path, data, err)
+		}
+	}
+	return res.StatusCode
+}
+
+// must is do, but fails the test unless the status is 2xx.
+func (c *client) must(method, path string, body any, out any) {
+	c.ts.t.Helper()
+	var raw json.RawMessage
+	code := c.do(method, path, body, &raw)
+	if code < 200 || code > 299 {
+		c.ts.t.Fatalf("%s %s %s: status %d: %s", c.who, method, path, code, raw)
+	}
+	if out != nil && len(raw) > 0 {
+		if err := json.Unmarshal(raw, out); err != nil {
+			c.ts.t.Fatalf("%s %s %s: %v", c.who, method, path, err)
+		}
+	}
+}
+
+// setup makes the first account (the admin) and a normal user, both signed in.
+func (ts *testServer) setup() (admin, user *client, userID int64) {
+	admin = ts.newClient("admin")
+	admin.must("POST", "/api/setup", map[string]string{"username": "admin", "password": "admin-pass"}, nil)
+	var u User
+	admin.must("POST", "/api/users", map[string]any{"username": "alice", "password": "alice-pass"}, &u)
+	user = ts.newClient("alice")
+	user.must("POST", "/api/login", map[string]string{"username": "alice", "password": "alice-pass"}, nil)
+	return admin, user, u.ID
+}
+
+type listResp struct {
+	Bookmarks []Bookmark `json:"bookmarks"`
+	Trash     []Bookmark `json:"trash"`
+	Folders   []struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	} `json:"folders"`
+	Tags      []string          `json:"tags"`
+	TagColors map[string]string `json:"tagColors"`
+	Smart     []SmartFolder     `json:"smart"`
+	Storage   struct {
+		Used      int64  `json:"used"`
+		Limit     int64  `json:"limit"`
+		Requested int64  `json:"requested"`
+		Answer    string `json:"answer"`
+	} `json:"storage"`
+	LimitRequests int64 `json:"limitRequests"`
+}
+
+func (c *client) list() listResp {
+	c.ts.t.Helper()
+	var l listResp
+	c.must("GET", "/api/bookmarks", nil, &l)
+	return l
+}
+
+func (c *client) addBookmark(name, url string, folder *int64) Bookmark {
+	c.ts.t.Helper()
+	var b Bookmark
+	c.must("POST", "/api/bookmarks", map[string]any{"name": name, "url": url, "folderId": folder}, &b)
+	return b
+}
+
+func (c *client) addFolder(name string) int64 {
+	c.ts.t.Helper()
+	var f struct {
+		ID int64 `json:"id"`
+	}
+	c.must("POST", "/api/folders", map[string]any{"name": name}, &f)
+	return f.ID
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// ---------- accounts and access ----------
+
+func TestUsersSeeOnlyTheirOwnCrumbs(t *testing.T) {
+	ts := newTestServer(t)
+	admin, alice, _ := ts.setup()
+	a := alice.addBookmark("Alice's", "https://alice.example/", nil)
+	admin.addBookmark("Admin's", "https://admin.example/", nil)
+
+	if l := alice.list(); len(l.Bookmarks) != 1 || l.Bookmarks[0].ID != a.ID {
+		t.Fatalf("alice should see only her own crumb, got %+v", l.Bookmarks)
+	}
+	// Changing, trashing or moving someone else's crumb must not work.
+	if code := admin.do("PUT", fmt.Sprintf("/api/bookmarks/%d", a.ID), map[string]any{"name": "hacked", "url": "https://x.example/"}, nil); code < 400 {
+		t.Fatalf("admin edited alice's crumb through the normal API: %d", code)
+	}
+	admin.do("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{a.ID}, "action": "trash"}, nil)
+	if l := alice.list(); len(l.Bookmarks) != 1 || l.Bookmarks[0].Name != "Alice's" {
+		t.Fatalf("alice's crumb was changed by another user: %+v", l.Bookmarks)
+	}
+}
+
+func TestSignedOutAndNonAdminAreRefused(t *testing.T) {
+	ts := newTestServer(t)
+	_, alice, aliceID := ts.setup()
+	anon := ts.newClient("anon")
+	if code := anon.do("GET", "/api/bookmarks", nil, nil); code != http.StatusUnauthorized {
+		t.Fatalf("signed out list: want 401, got %d", code)
+	}
+	for _, r := range []struct{ method, path string }{
+		{"GET", "/api/users"},
+		{"DELETE", fmt.Sprintf("/api/users/%d", aliceID)},
+		{"PATCH", fmt.Sprintf("/api/users/%d", aliceID)},
+		{"POST", fmt.Sprintf("/api/users/%d/limit-request", aliceID)},
+		{"GET", "/api/backups"},
+	} {
+		if code := alice.do(r.method, r.path, map[string]any{"approve": true, "storageLimit": 0}, nil); code != http.StatusForbidden {
+			t.Errorf("non-admin %s %s: want 403, got %d", r.method, r.path, code)
+		}
+	}
+}
+
+func TestCrossSiteWritesAreBlocked(t *testing.T) {
+	ts := newTestServer(t)
+	_, alice, _ := ts.setup()
+	req, _ := http.NewRequest("POST", ts.srv.URL+"/api/bookmarks", strings.NewReader(`{"name":"x","url":"https://x.example/"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	res, err := alice.hc.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusForbidden {
+		t.Fatalf("cross-site write: want 403, got %d", res.StatusCode)
+	}
+	if l := alice.list(); len(l.Bookmarks) != 0 {
+		t.Fatalf("a cross-site write saved a crumb")
+	}
+}
+
+func TestDeletingAUserRemovesEverything(t *testing.T) {
+	ts := newTestServer(t)
+	admin, alice, aliceID := ts.setup()
+	f := alice.addFolder("Work")
+	alice.addBookmark("Doc", "https://doc.example/", &f)
+
+	admin.must("DELETE", fmt.Sprintf("/api/users/%d", aliceID), nil, nil)
+	var n int
+	for _, q := range []string{
+		`SELECT COUNT(*) FROM bookmarks WHERE user_id = ?`,
+		`SELECT COUNT(*) FROM folders WHERE user_id = ?`,
+		`SELECT COUNT(*) FROM sessions WHERE user_id = ?`,
+		`SELECT COUNT(*) FROM users WHERE id = ?`,
+	} {
+		ts.app.db.QueryRow(q, aliceID).Scan(&n)
+		if n != 0 {
+			t.Errorf("%s: %d rows left after deleting the user", q, n)
+		}
+	}
+	// Her session no longer works.
+	if code := alice.do("GET", "/api/bookmarks", nil, nil); code != http.StatusUnauthorized {
+		t.Fatalf("deleted user's session still works: %d", code)
+	}
+	// The admin cannot delete themselves.
+	if code := admin.do("DELETE", "/api/users/1", nil, nil); code < 400 {
+		t.Fatalf("admin deleted their own account: %d", code)
+	}
+}
+
+// ---------- crumbs: trash, move, tags, smart folders ----------
+
+func TestTrashRestoreAndMove(t *testing.T) {
+	ts := newTestServer(t)
+	_, alice, _ := ts.setup()
+	work := alice.addFolder("Work")
+	home := alice.addFolder("Home")
+	b1 := alice.addBookmark("One", "https://one.example/", &work)
+	b2 := alice.addBookmark("Two", "https://two.example/", &home)
+
+	// Move both to Work, then undo by moving each back (what the app's Undo does).
+	alice.must("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{b1.ID, b2.ID}, "action": "move", "folderId": work}, nil)
+	alice.must("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{b2.ID}, "action": "move", "folderId": home}, nil)
+	for _, b := range alice.list().Bookmarks {
+		want := work
+		if b.ID == b2.ID {
+			want = home
+		}
+		if b.FolderID == nil || *b.FolderID != want {
+			t.Errorf("%s: folder %v, want %d", b.Name, b.FolderID, want)
+		}
+	}
+	// Moving into a folder that isn't yours is refused.
+	if code := alice.do("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{b1.ID}, "action": "move", "folderId": 9999}, nil); code != http.StatusBadRequest {
+		t.Fatalf("move to unknown folder: want 400, got %d", code)
+	}
+	// Uncategorized.
+	alice.must("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{b1.ID}, "action": "move", "folderId": nil}, nil)
+
+	alice.must("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{b1.ID}, "action": "trash"}, nil)
+	l := alice.list()
+	if len(l.Bookmarks) != 1 || len(l.Trash) != 1 {
+		t.Fatalf("after trash: %d crumbs, %d in trash", len(l.Bookmarks), len(l.Trash))
+	}
+	alice.must("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{b1.ID}, "action": "restore"}, nil)
+	if l := alice.list(); len(l.Bookmarks) != 2 || len(l.Trash) != 0 {
+		t.Fatalf("after restore: %d crumbs, %d in trash", len(l.Bookmarks), len(l.Trash))
+	}
+}
+
+func TestTagsAddColorRenameRemove(t *testing.T) {
+	ts := newTestServer(t)
+	_, alice, _ := ts.setup()
+	b := alice.addBookmark("Pasta", "https://pasta.example/", nil)
+
+	alice.must("POST", "/api/tags", map[string]any{"add": "#Recipes", "color": "#30a46c"}, nil)
+	l := alice.list()
+	if len(l.Tags) != 1 || l.Tags[0] != "recipes" || l.TagColors["recipes"] != "#30a46c" {
+		t.Fatalf("empty tag with color: tags %v colors %v", l.Tags, l.TagColors)
+	}
+	if code := alice.do("POST", "/api/tags", map[string]any{"tag": "recipes", "color": "red;}"}, nil); code != http.StatusBadRequest {
+		t.Fatalf("bad color accepted: %d", code)
+	}
+	alice.must("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{b.ID}, "action": "addTag", "tag": "recipes"}, nil)
+	alice.must("POST", "/api/tags", map[string]any{"from": "recipes", "to": "food"}, nil)
+	l = alice.list()
+	if l.Bookmarks[0].Tags[0] != "food" || l.TagColors["food"] != "#30a46c" || l.TagColors["recipes"] != "" {
+		t.Fatalf("rename: tags %v colors %v saved %v", l.Bookmarks[0].Tags, l.TagColors, l.Tags)
+	}
+	alice.must("POST", "/api/tags", map[string]any{"from": "food", "to": ""}, nil)
+	l = alice.list()
+	if len(l.Bookmarks[0].Tags) != 0 || len(l.Tags) != 0 || len(l.TagColors) != 0 {
+		t.Fatalf("remove: tags %v saved %v colors %v", l.Bookmarks[0].Tags, l.Tags, l.TagColors)
+	}
+}
+
+func TestSmartFolders(t *testing.T) {
+	ts := newTestServer(t)
+	_, alice, _ := ts.setup()
+	alice.must("PUT", "/api/smart", map[string]any{"folders": []SmartFolder{{ID: 1, Name: "Videos", Query: "youtube #fun", Color: "#3e63dd"}}}, nil)
+	if s := alice.list().Smart; len(s) != 1 || s[0].Query != "youtube #fun" {
+		t.Fatalf("smart folders: %+v", s)
+	}
+	for _, bad := range []SmartFolder{{ID: 2, Name: "", Query: "x"}, {ID: 2, Name: "x", Query: ""}, {ID: 0, Name: "x", Query: "y"}, {ID: 2, Name: "x", Query: "y", Color: "blue"}} {
+		if code := alice.do("PUT", "/api/smart", map[string]any{"folders": []SmartFolder{bad}}, nil); code != http.StatusBadRequest {
+			t.Errorf("bad smart folder %+v accepted: %d", bad, code)
+		}
+	}
+	if s := alice.list().Smart; len(s) != 1 {
+		t.Fatalf("a refused save changed the list: %+v", s)
+	}
+}
+
+// ---------- storage limits ----------
+
+func TestStorageLimitBlocksAndRequestFlow(t *testing.T) {
+	ts := newTestServer(t)
+	admin, alice, aliceID := ts.setup()
+
+	// 100 KB limit: each new crumb reserves 30 KB for its pictures.
+	admin.must("PATCH", fmt.Sprintf("/api/users/%d", aliceID), map[string]any{"storageLimit": 100 << 10}, nil)
+	for i := 0; i < 3; i++ {
+		alice.addBookmark(fmt.Sprintf("C%d", i), fmt.Sprintf("https://c%d.example/", i), nil)
+	}
+	var full map[string]any
+	if code := alice.do("POST", "/api/bookmarks", map[string]any{"name": "C4", "url": "https://c4.example/"}, &full); code != http.StatusInsufficientStorage {
+		t.Fatalf("4th crumb over the limit: want 507, got %d", code)
+	}
+	if full["storageFull"] != true || full["limit"].(float64) != 100<<10 {
+		t.Fatalf("507 body: %+v", full)
+	}
+
+	// An import that can't fit is refused as a whole.
+	items := []map[string]any{}
+	for i := 0; i < 10; i++ {
+		items = append(items, map[string]any{"name": "I", "url": fmt.Sprintf("https://i%d.example/", i)})
+	}
+	if code := alice.do("POST", "/api/import", map[string]any{"items": items}, nil); code != http.StatusInsufficientStorage {
+		t.Fatalf("import over the limit: want 507, got %d", code)
+	}
+	if n := len(alice.list().Bookmarks); n != 3 {
+		t.Fatalf("a refused import saved crumbs: %d", n)
+	}
+
+	// Asking: must be more than the current limit.
+	if code := alice.do("POST", "/api/me/limit-request", map[string]any{"bytes": 50 << 10}, nil); code != http.StatusBadRequest {
+		t.Fatalf("asking for less: want 400, got %d", code)
+	}
+	alice.must("POST", "/api/me/limit-request", map[string]any{"bytes": 5 << 20}, nil)
+	if l := alice.list(); l.Storage.Requested != 5<<20 {
+		t.Fatalf("request not stored: %+v", l.Storage)
+	}
+	if l := admin.list(); l.LimitRequests != 1 {
+		t.Fatalf("admin doesn't see the waiting request: %d", l.LimitRequests)
+	}
+
+	// Deny, then ask again and approve.
+	admin.must("POST", fmt.Sprintf("/api/users/%d/limit-request", aliceID), map[string]any{"approve": false}, nil)
+	if l := alice.list(); l.Storage.Answer != "denied" || l.Storage.Limit != 100<<10 {
+		t.Fatalf("after deny: %+v", l.Storage)
+	}
+	alice.must("POST", "/api/me/limit-request", map[string]any{"seen": true}, nil)
+	alice.must("POST", "/api/me/limit-request", map[string]any{"bytes": 5 << 20}, nil)
+	admin.must("POST", fmt.Sprintf("/api/users/%d/limit-request", aliceID), map[string]any{"approve": true}, nil)
+	l := alice.list()
+	if l.Storage.Limit != 5<<20 || l.Storage.Requested != 0 || l.Storage.Answer != "approved" {
+		t.Fatalf("after approve: %+v", l.Storage)
+	}
+	alice.addBookmark("C4", "https://c4.example/", nil)
+	if code := alice.do("POST", "/api/import", map[string]any{"items": items}, nil); code != http.StatusOK {
+		t.Fatalf("import after approval: %d", code)
+	}
+
+	// Answering when nothing is waiting is refused.
+	if code := admin.do("POST", fmt.Sprintf("/api/users/%d/limit-request", aliceID), map[string]any{"approve": true}, nil); code != http.StatusBadRequest {
+		t.Fatalf("answering no request: want 400, got %d", code)
+	}
+}
+
+func TestRaisingLimitByHandAnswersRequest(t *testing.T) {
+	ts := newTestServer(t)
+	admin, alice, aliceID := ts.setup()
+	admin.must("PATCH", fmt.Sprintf("/api/users/%d", aliceID), map[string]any{"storageLimit": 100 << 10}, nil)
+	alice.must("POST", "/api/me/limit-request", map[string]any{"bytes": 1 << 20}, nil)
+	admin.must("PATCH", fmt.Sprintf("/api/users/%d", aliceID), map[string]any{"storageLimit": 2 << 20}, nil)
+	if l := alice.list(); l.Storage.Requested != 0 || l.Storage.Answer != "approved" {
+		t.Fatalf("raising the limit by hand should answer the request: %+v", l.Storage)
+	}
+}
+
+// ---------- import ----------
+
+func TestImportKeepsFoldersAndSkipsDuplicates(t *testing.T) {
+	ts := newTestServer(t)
+	_, alice, _ := ts.setup()
+	items := []map[string]any{
+		{"name": "A", "url": "https://a.example/", "path": []string{"Work", "Projects"}, "tags": []string{"x"}},
+		{"name": "B", "url": "https://b.example/", "path": []string{"Work"}},
+		{"name": "A again", "url": "https://a.example/", "path": []string{"Work", "Projects"}},
+		{"name": "Not a link", "url": "javascript:alert(1)"},
+	}
+	var r struct {
+		Added   int `json:"added"`
+		Skipped []struct {
+			Reason string `json:"reason"`
+		} `json:"skippedItems"`
+	}
+	alice.must("POST", "/api/import", map[string]any{"items": items, "skipDuplicates": true}, &r)
+	l := alice.list()
+	if len(l.Bookmarks) != 2 {
+		t.Fatalf("want 2 crumbs, got %d (%+v)", len(l.Bookmarks), r)
+	}
+	if len(l.Folders) != 2 {
+		t.Fatalf("want folders Work and Work/Projects, got %+v", l.Folders)
+	}
+	reasons := map[string]int{}
+	for _, s := range r.Skipped {
+		reasons[s.Reason]++
+	}
+	if reasons["duplicate"] != 1 || reasons["invalid"] != 1 {
+		t.Fatalf("skipped: %+v", r.Skipped)
+	}
+}
+
+// ---------- wipe ----------
+
+func TestWipeClearsTagsSmartFoldersAndCrumbs(t *testing.T) {
+	ts := newTestServer(t)
+	_, alice, _ := ts.setup()
+	alice.addFolder("Work")
+	alice.addBookmark("A", "https://a.example/", nil)
+	alice.must("POST", "/api/tags", map[string]any{"add": "x", "color": "#e5484d"}, nil)
+	alice.must("PUT", "/api/smart", map[string]any{"folders": []SmartFolder{{ID: 1, Name: "S", Query: "a"}}}, nil)
+	alice.must("POST", "/api/wipe", nil, nil)
+	l := alice.list()
+	if len(l.Bookmarks)+len(l.Trash)+len(l.Folders)+len(l.Tags)+len(l.Smart)+len(l.TagColors) != 0 {
+		t.Fatalf("wipe left data: %+v", l)
+	}
+}
+
+// ---------- security headers ----------
+
+func TestSecurityHeaders(t *testing.T) {
+	ts := newTestServer(t)
+	res, err := http.Get(ts.srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	csp := res.Header.Get("Content-Security-Policy")
+	for _, want := range []string{"script-src 'self'", "frame-ancestors 'none'", "frame-src https://www.youtube-nocookie.com"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("CSP missing %q: %s", want, csp)
+		}
+	}
+	if res.Header.Get("X-Frame-Options") != "DENY" {
+		t.Errorf("X-Frame-Options: %q", res.Header.Get("X-Frame-Options"))
+	}
+}
+
+// ---------- favorites ----------
+
+func TestPinAndUnpin(t *testing.T) {
+	ts := newTestServer(t)
+	_, alice, _ := ts.setup()
+	a := alice.addBookmark("A", "https://a.example/", nil)
+	b := alice.addBookmark("B", "https://b.example/", nil)
+	alice.must("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{a.ID}, "action": "pin"}, nil)
+	for _, x := range alice.list().Bookmarks {
+		if x.Pinned != (x.ID == a.ID) {
+			t.Fatalf("%s pinned=%v", x.Name, x.Pinned)
+		}
+	}
+	alice.must("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{a.ID, b.ID}, "action": "unpin"}, nil)
+	for _, x := range alice.list().Bookmarks {
+		if x.Pinned {
+			t.Fatalf("%s still pinned", x.Name)
+		}
+	}
+}

@@ -1,7 +1,7 @@
 # Builds the Crumbs image for the Raspberry Pi (arm64) and x86 on every push
 # to main and publishes it to GitHub's container registry:
 #   ghcr.io/<owner>/crumbs:latest
-# Pull requests only build (a compile check), they don't publish.
+# Pull requests only test and build, they don't publish.
 name: Image
 
 on:
@@ -16,7 +16,23 @@ permissions:
   packages: write
 
 jobs:
+  # The tests run first; a failing test stops the image from being built.
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race -count=1 ./...
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
