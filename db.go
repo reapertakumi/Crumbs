@@ -120,6 +120,15 @@ func openDB(dsn string) (*sql.DB, error) {
 			return nil, err
 		}
 	}
+	// Full page saves came later.
+	for _, c := range [][2]string{{"page", "TEXT NOT NULL DEFAULT ''"}, {"shot", "BLOB"}} {
+		if !hasColumn(db, "page_copies", c[0]) {
+			if _, err := db.Exec("ALTER TABLE page_copies ADD COLUMN " + c[0] + " " + c[1]); err != nil {
+				db.Close()
+				return nil, err
+			}
+		}
+	}
 	return db, nil
 }
 
@@ -139,6 +148,8 @@ func migrate(db *sql.DB) error {
 		{"users", "limit_answer", "TEXT NOT NULL DEFAULT ''"},
 		{"users", "page_copies", "INTEGER NOT NULL DEFAULT 1"},
 		{"users", "prefs", "TEXT NOT NULL DEFAULT ''"},
+		{"users", "copy_new", "TEXT NOT NULL DEFAULT 'text'"},
+		{"users", "copy_import", "TEXT NOT NULL DEFAULT 'text'"},
 		{"bookmarks", "thumb_size", "INTEGER NOT NULL DEFAULT 0"},
 		{"bookmarks", "icon_size", "INTEGER NOT NULL DEFAULT 0"},
 		{"bookmarks", "deleted_at", "INTEGER NOT NULL DEFAULT 0"},

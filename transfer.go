@@ -255,8 +255,9 @@ func (a *App) importFor(w http.ResponseWriter, r *http.Request, uid int64) {
 		jsonErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	copyAs := a.copyMode(uid, true)
 	for i, id := range ids {
-		a.queueCopy(uid, id, importedURLs[i])
+		a.queueCopyMode(uid, id, importedURLs[i], copyAs)
 	}
 	if skipped == nil {
 		skipped = []skippedItem{}

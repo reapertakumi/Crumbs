@@ -15,9 +15,12 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go mod tidy && \
     GOARM="${TARGETVARIANT#v}" CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/crumbs .
 
-# ---- run: just the binary and CA certificates ----
-FROM scratch
-COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+# ---- run: the binary, CA certificates and Chromium for page screenshots ----
+# Chromium is only used for the "Screenshot" page-copy setting. Where Alpine
+# has no Chromium for a CPU, the image still builds and screenshots fall back
+# to saving the full page.
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates tzdata &&     (apk add --no-cache chromium font-noto font-noto-emoji || echo "no Chromium for this platform: screenshots off")
 COPY --from=build /out/crumbs /crumbs
 ENV DATA_DIR=/data \
     ADDR=:9099 \

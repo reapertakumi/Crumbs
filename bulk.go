@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -66,7 +67,7 @@ func (a *App) handleBulk(w http.ResponseWriter, r *http.Request, who *Who) {
 	rows := a.ownedRows(who.ID, in.IDs)
 	tag := cleanTag(in.Tag)
 	switch in.Action {
-	case "move":
+	case "move", "copy":
 		if in.FolderID != nil && !a.folderOwned(who.ID, *in.FolderID) {
 			jsonErr(w, http.StatusBadRequest, "that folder does not exist")
 			return
@@ -96,6 +97,7 @@ func (a *App) handleBulk(w http.ResponseWriter, r *http.Request, who *Who) {
 	now := time.Now().Unix()
 	changed, skipped := 0, 0
 	var gone []int64
+	var copied [][2]int64 // old id, new id
 	tx, err := a.db.Begin()
 	if err != nil {
 		jsonErr(w, http.StatusInternalServerError, err.Error())
@@ -120,6 +122,17 @@ func (a *App) handleBulk(w http.ResponseWriter, r *http.Request, who *Who) {
 				taken[k] = true
 			}
 			_, err = tx.Exec(`UPDATE bookmarks SET folder_id = ?, updated_at = ? WHERE id = ?`, nullID(in.FolderID), now, id)
+		case "copy":
+			// A second crumb with the same link, name, note, tags and pictures.
+			var res sql.Result
+			res, err = tx.Exec(`INSERT INTO bookmarks(user_id, folder_id, name, url, description, tags, thumb_ver, icon_ver,
+					thumb_size, icon_size, thumb_manual, pinned, created_at, updated_at)
+				SELECT user_id, ?, name, url, description, tags, thumb_ver, icon_ver, thumb_size, icon_size, thumb_manual, pinned, ?, ?
+				FROM bookmarks WHERE id = ?`, nullID(in.FolderID), now, now, id)
+			if err == nil {
+				nid, _ := res.LastInsertId()
+				copied = append(copied, [2]int64{id, nid})
+			}
 		case "trash":
 			_, err = tx.Exec(`UPDATE bookmarks SET deleted_at = ? WHERE id = ? AND deleted_at = 0`, now, id)
 		case "restore":
@@ -164,7 +177,16 @@ func (a *App) handleBulk(w http.ResponseWriter, r *http.Request, who *Who) {
 		return
 	}
 	a.removeImages(gone...)
-	writeJSON(w, http.StatusOK, map[string]int{"changed": changed, "skipped": skipped})
+	ids := []int64{}
+	for _, c := range copied {
+		for _, kind := range []string{"thumb", "icon"} {
+			if data, err := os.ReadFile(a.imgPath(c[0], kind)); err == nil {
+				os.WriteFile(a.imgPath(c[1], kind), data, 0o600)
+			}
+		}
+		ids = append(ids, c[1])
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"changed": changed, "skipped": skipped, "ids": ids})
 }
 
 // SmartFolder is a saved search shown in the sidebar.

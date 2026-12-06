@@ -549,9 +549,21 @@ const SHORTCUTS = {
   '?': { keys: '?', label: 'This list', run: () => showShortcuts() },
 };
 // ---- saved page copies ----
-async function openCopy(b) {
+async function openCopy(b, tab) {
   try {
     const c = await api('GET', `/api/bookmarks/${b.id}/copy`);
+    const tabs = [['text', 'Text', true], ['page', 'Full page', c.hasPage], ['shot', 'Screenshot', c.hasShot]].filter((t) => t[2]);
+    const show = (k) => {
+      for (const btn of $('#copy-tabs').children) btn.classList.toggle('on', btn.dataset.k === k);
+      $('#copy-text').hidden = k !== 'text';
+      const view = $('#copy-view');
+      view.hidden = k === 'text';
+      if (k === 'page') view.replaceChildren(h('iframe', { src: `/api/bookmarks/${b.id}/copy/page`, sandbox: 'allow-popups allow-popups-to-escape-sandbox', title: 'Saved page', referrerpolicy: 'no-referrer' }));
+      if (k === 'shot') view.replaceChildren(h('img', { src: `/api/bookmarks/${b.id}/copy/shot?v=${c.savedAt}`, alt: 'Screenshot of the page' }));
+      $('#copy-dlg').classList.toggle('wide', k !== 'text');
+    };
+    $('#copy-tabs').hidden = tabs.length < 2;
+    $('#copy-tabs').replaceChildren(...tabs.map(([k, label]) => h('button', { type: 'button', 'data-k': k, text: label, onclick: () => show(k) })));
     $('#copy-title').textContent = c.title || b.name;
     $('#copy-meta').textContent = `Saved ${new Date(c.savedAt * 1000).toLocaleString()} · ${formatBytes(c.size)}` + (b.link === 2 ? ' · the site seems to be gone' : '');
     const open = $('#copy-open');
@@ -560,6 +572,7 @@ async function openCopy(b) {
       ? h('h3', { text: p.slice(3) })
       : h('p', { text: p })));
     $('#copy-again').onclick = () => saveCopyNow(b, true);
+    show(tabs.some((t) => t[0] === tab) ? tab : (c.hasPage ? 'page' : c.hasShot ? 'shot' : 'text'));
     $('#copy-dlg').showModal();
     $('#copy-text').scrollTop = 0;
   } catch (err) { toast(err.message); }
@@ -920,6 +933,7 @@ async function loadBookmarks() {
   S.storage = data.storage || null;
   S.limitRequests = data.limitRequests || 0;
   S.pageCopies = data.pageCopies !== false;
+  S.copySettings = data.copySettings || { new: 'text', import: 'text', shots: false };
   if (!prefsFromServer) {
     prefsFromServer = true;
     if (data.prefs && typeof data.prefs === 'object' && !Array.isArray(data.prefs)) {
@@ -1474,13 +1488,9 @@ function updateSelection() {
   $('#sel-actions').replaceChildren(...(trash
     ? [btn('Restore', () => bulk('restore'), 'restore'), btn('Delete forever', bulkDeleteForever, 'trash')]
     : [
-        btn('Move to…', bulkMove, 'folder'),
+        btn('Move / copy to…', bulkMove, 'folder'),
         btn('Edit…', openBulkEdit, 'edit'),
-        btn('Tag…', bulkTag, 'tag'),
-        S.view && String(S.view).startsWith('tag:') ? btn(`Remove #${S.view.slice(4)}`, () => bulk('removeTag', { tag: S.view.slice(4) })) : null,
         refreshMenu(),
-        btn(pinLabel(), togglePinSelection, 'star'),
-        btn('Export', bulkExport, 'download'),
         btn('Trash', () => bulk('trash'), 'trash'),
       ]).filter(Boolean),
     btn(n === visibleIds().length ? 'Select none' : 'Select all', () => (n === visibleIds().length ? clearSelection() : selectAllVisible())));
@@ -1573,9 +1583,11 @@ async function bulk(action, extra = {}, ids = [...S.sel], record = true) {
     clearSelection();
     await loadBookmarks();
     const n = r.changed;
-    const what = { move: 'Moved', trash: 'Moved to the trash:', restore: 'Restored', delete: 'Deleted', addTag: 'Tagged', removeTag: 'Untagged', pin: 'Added to favorites:', unpin: 'Removed from favorites:', describe: 'New description on' }[action];
+    const what = { move: 'Moved', trash: 'Moved to the trash:', restore: 'Restored', delete: 'Deleted', addTag: 'Tagged', removeTag: 'Untagged', pin: 'Added to favorites:', unpin: 'Removed from favorites:', describe: 'New description on', copy: 'Copied' }[action];
     const msg = `${what} ${n} crumb${n === 1 ? '' : 's'}` + (r.skipped && action === 'move' ? ` (${r.skipped} skipped: already in that folder)` : '');
-    const undoFn = undoFor(action, extra, prior, before);
+    const undoFn = action === 'copy'
+      ? async () => { if (r.ids?.length) await api('POST', '/api/bookmarks/bulk', { ids: r.ids, action: 'delete' }); await loadBookmarks(); }
+      : undoFor(action, extra, prior, before);
     const entry = record && n && undoFn ? recordUndo(msg, undoFn) : null;
     if (record) toast(msg, undoAction(entry));
   } catch (err) { toast(err.message); }
@@ -1605,8 +1617,8 @@ $('#bulk-form').addEventListener('submit', async (e) => {
   const f = e.currentTarget, ids = [...S.sel];
   const tagsOf = (v) => [...new Set(v.split(/[,\s]+/).map((t) => t.replace(/^#/, '').trim().toLowerCase()).filter(Boolean))];
   const add = tagsOf(f.elements.addTags.value), remove = tagsOf(f.elements.removeTags.value);
-  const folder = f.elements.folder.value, setDesc = f.elements.setDesc.checked;
-  if (!folder && !add.length && !remove.length && !setDesc) { showError('#bulk-error', 'Nothing to change yet.'); return; }
+  const folder = f.elements.folder.value, setDesc = f.elements.setDesc.checked, fav = f.elements.fav.value;
+  if (!folder && !add.length && !remove.length && !setDesc && !fav) { showError('#bulk-error', 'Nothing to change yet.'); return; }
   const snap = snapshotOf(ids);
   const btn = $('#bulk-save');
   busy(btn, true, 'Saving…');
@@ -1616,6 +1628,7 @@ $('#bulk-form').addEventListener('submit', async (e) => {
     for (const tag of add) await call('addTag', { tag });
     for (const tag of remove) await call('removeTag', { tag });
     if (setDesc) await call('describe', { description: f.elements.description.value });
+    if (fav) await call(fav, {});
     $('#bulk-dlg').close();
     clearSelection();
     await loadBookmarks();
@@ -1787,15 +1800,15 @@ async function bulkDeleteForever() {
 
 function bulkMove() {
   const d = $('#move-dlg');
-  $('#move-title').textContent = `Move ${S.sel.size} crumb${S.sel.size === 1 ? '' : 's'} to…`;
-  $('#move-text').textContent = 'Pick a folder.';
+  $('#move-title').textContent = `Move or copy ${S.sel.size} crumb${S.sel.size === 1 ? '' : 's'} to…`;
+  $('#move-text').textContent = 'Pick a folder. Copy keeps the crumbs where they are and adds them there too.';
   folderOptions($('#move-folder'), { selected: S.view > 0 ? S.view : null, rootLabel: 'Uncategorized' });
   d.returnValue = '';
   d.showModal();
   d.addEventListener('close', () => {
-    if (d.returnValue !== 'ok') return;
+    if (d.returnValue !== 'ok' && d.returnValue !== 'copy') return;
     const v = $('#move-folder').value;
-    bulk('move', { folderId: v ? Number(v) : null });
+    bulk(d.returnValue === 'copy' ? 'copy' : 'move', { folderId: v ? Number(v) : null });
   }, { once: true });
 }
 
@@ -3457,7 +3470,32 @@ $('#io-fetch').addEventListener('click', async () => {
 
 // Save copies of every older crumb that has none, then show how far it got.
 let copyPoll = 0;
+// What to save for new and imported crumbs (none, text, full page, screenshot).
+function renderCopyModes() {
+  const cs = S.copySettings || {};
+  for (const [id, key] of [['#copy-new', 'new'], ['#copy-import', 'import']]) {
+    for (const b of $(id).querySelectorAll('button')) {
+      b.classList.toggle('on', b.dataset.v === (cs[key] || 'text'));
+      b.setAttribute('aria-pressed', String(b.dataset.v === (cs[key] || 'text')));
+      if (b.dataset.v === 'shot') { b.disabled = !cs.shots; b.title = cs.shots ? '' : 'Screenshots need Chromium on the Pi (included in the Docker image)'; }
+    }
+  }
+  const opt = $('#copy-all-mode').querySelector('option[value="shot"]');
+  opt.disabled = !cs.shots;
+  $('#copy-shot-note').hidden = !!cs.shots;
+}
+for (const [id, key] of [['#copy-new', 'new'], ['#copy-import', 'import']]) {
+  $(id).addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-v]');
+    if (!b || b.disabled) return;
+    try {
+      S.copySettings = await api('PUT', '/api/me/copies', { [key]: b.dataset.v });
+      renderCopyModes();
+    } catch (err) { toast(err.message); }
+  });
+}
 async function showCopyStatus() {
+  renderCopyModes();
   clearTimeout(copyPoll);
   const el = $('#copy-all-status');
   try {
@@ -3469,7 +3507,7 @@ async function showCopyStatus() {
 }
 $('#copy-all').addEventListener('click', async () => {
   try {
-    const r = await api('POST', '/api/copies/all');
+    const r = await api('POST', '/api/copies/all?mode=' + encodeURIComponent($('#copy-all-mode').value));
     toast(r.queued ? `Saving ${r.queued} cop${r.queued === 1 ? 'y' : 'ies'} in the background` : 'Every crumb already has a copy');
     showCopyStatus();
   } catch (err) { toast(err.message); }

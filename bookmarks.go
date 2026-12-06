@@ -211,7 +211,7 @@ func (a *App) handleListBookmarks(w http.ResponseWriter, r *http.Request, who *W
 		"tags": splitTags(saved), "tagColors": tagColorMap(colorsJSON), "smart": smartList(smartJSON),
 		"storage": map[string]any{"used": a.storageUsed(who.ID), "limit": limit, "requested": request, "answer": answer,
 			"reserve": a.perCrumbReserve(who.ID)},
-		"limitRequests": pending, "prefs": prefs, "pageCopies": copiesOn == 1})
+		"limitRequests": pending, "prefs": prefs, "pageCopies": copiesOn == 1, "copySettings": a.copySettings(who.ID)})
 }
 
 func (a *App) handleCreateBookmark(w http.ResponseWriter, r *http.Request, who *Who) {
