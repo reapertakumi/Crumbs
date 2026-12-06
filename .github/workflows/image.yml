@@ -21,6 +21,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    # go.sum isn't in the repository: let vet and test fill it in themselves.
+    env:
+      GOFLAGS: -mod=mod
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
