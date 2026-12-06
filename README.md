@@ -38,6 +38,11 @@ docker compose up -d
 Then open `https://<pi-address>:9443` (accept the certificate warning once) or `http://<pi-address>:9099`.
 If you skipped the key, choose one on the Unlock page. The first account you create is the admin.
 
+**Other devices:** the same image runs on 64-bit ARM (Pi 3/4/5, Apple Silicon), regular PCs and servers
+(x86-64), 32-bit Pis (ARMv6/ARMv7), old 32-bit PCs and RISC-V boards. On Windows and macOS use Docker Desktop,
+or download the plain program for your system from the [latest release](https://github.com/reapertakumi/Crumbs/releases/latest)
+and run it: it keeps its data in a `data` folder next to it. On 32-bit and RISC-V the database runs slower.
+
 **Updating:** `docker compose pull && docker compose up -d`. The step-by-step guide is in
 **[docs/install.md](docs/install.md)**.
 

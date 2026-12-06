@@ -5,7 +5,7 @@
 # (Crumbs is pure Go, no CGO), so building the arm64 image for the Pi on
 # GitHub's x86 runners is fast and needs no emulation.
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
-ARG TARGETOS TARGETARCH
+ARG TARGETOS TARGETARCH TARGETVARIANT
 RUN apk add --no-cache ca-certificates
 WORKDIR /src
 COPY . .
@@ -13,7 +13,7 @@ COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     go mod tidy && \
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/crumbs .
+    GOARM="${TARGETVARIANT#v}" CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/crumbs .
 
 # ---- run: just the binary and CA certificates ----
 FROM scratch

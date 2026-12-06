@@ -37,6 +37,14 @@ jobs:
         run: go vet ./...
       - name: Test
         run: go test -race -count=1 ./...
+      # Every system Crumbs ships for must at least compile.
+      - name: Builds on every system
+        run: |
+          for t in linux/amd64 linux/arm64 linux/arm/7 linux/arm/6 linux/386 linux/riscv64                    windows/amd64 windows/arm64 darwin/amd64 darwin/arm64 freebsd/amd64; do
+            IFS=/ read -r os arch arm <<<"$t"
+            echo "== $t"
+            GOOS=$os GOARCH=$arch GOARM=$arm CGO_ENABLED=0 go build -o /dev/null . || exit 1
+          done
 
   build:
     needs: test
@@ -68,9 +76,48 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/arm64,linux/amd64
+          # 64-bit ARM (Pi 3/4/5, Apple Silicon), PCs, 32-bit Pis, old PCs, RISC-V boards.
+          platforms: linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6,linux/386,linux/riscv64
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # On a version tag (v1.2.0, …): plain programs for people without Docker,
+  # attached to the GitHub release.
+  binaries:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GOFLAGS: -mod=mod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build
+        run: |
+          go mod tidy
+          mkdir dist
+          v="${GITHUB_REF_NAME}"
+          for t in windows/amd64 windows/arm64 darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 linux/arm/7 freebsd/amd64; do
+            IFS=/ read -r os arch arm <<<"$t"
+            name="crumbs-$v-$os-$arch${arm:+v$arm}"
+            ext=""; [ "$os" = windows ] && ext=".exe"
+            mkdir -p "$name"
+            GOOS=$os GOARCH=$arch GOARM=$arm CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$name/crumbs$ext" .
+            cp README.md LICENSE* "$name/" 2>/dev/null || true
+            if [ "$os" = windows ]; then (cd "$name" && zip -qr "../dist/$name.zip" .); else tar -czf "dist/$name.tar.gz" "$name"; fi
+          done
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md"
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber

@@ -16,7 +16,7 @@ import (
 var webFS embed.FS
 
 func main() {
-	dataDir := envOr("DATA_DIR", "/data")
+	dataDir := envOr("DATA_DIR", defaultDataDir())
 	addr := envOr("ADDR", ":9099")
 	httpsAddr := envOr("HTTPS_ADDR", ":9443") // "off" turns HTTPS off
 
@@ -159,4 +159,14 @@ func envOr(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// defaultDataDir is /data in the Docker image (the mounted volume). Run as a
+// plain program (Windows, macOS, Linux without Docker) it is a "data" folder
+// next to where Crumbs is started.
+func defaultDataDir() string {
+	if st, err := os.Stat("/data"); err == nil && st.IsDir() {
+		return "/data"
+	}
+	return "data"
 }
