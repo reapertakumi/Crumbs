@@ -108,7 +108,7 @@ function writeStore(key, val) {
 const prefs = Object.assign(
   {
     theme: 'system', palette: 'mono', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
-    newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: false, sideTab: 'folders',
+    newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders',
     peek: false, peekDelay: 1500, startAt: 'all', lastView: null,
   },
   readStore('crumbs.prefs', {}));
@@ -1183,11 +1183,12 @@ const HOME_PANELS = {
 };
 const HOME_DEFAULT = { tiles: ['crumbs', 'folders', 'tags', 'favorites', 'copies', 'trash'], panels: ['stats', 'added', 'newest', 'crumbs'] };
 let homeEdit = false;
+const HOME_MAX_TILES = 8;
 
 function homeLayout() {
   const l = prefs.home || {};
   const ok = (list, known, def) => (Array.isArray(list) ? list.filter((x, i) => known[x] && list.indexOf(x) === i) : def.slice());
-  return { tiles: ok(l.tiles, HOME_TILES, HOME_DEFAULT.tiles), panels: ok(l.panels, HOME_PANELS, HOME_DEFAULT.panels) };
+  return { tiles: ok(l.tiles, HOME_TILES, HOME_DEFAULT.tiles).slice(0, HOME_MAX_TILES), panels: ok(l.panels, HOME_PANELS, HOME_DEFAULT.panels) };
 }
 function saveHome(l) { prefs.home = l; savePrefs(); filterGrid(); }
 function addedSince(d) { const t = d.getTime() / 1000; return S.list.filter((b) => (b.created || 0) >= t).length; }
@@ -1201,9 +1202,9 @@ function layoutHome() {
   if (!on) return true;
   const l = homeLayout();
   const at = l.panels.indexOf('crumbs');
-  const hdr = h('div', { class: 'home-head' },
-    h('h2', { text: 'Home' }),
-    homeEdit ? h('span', { class: 'muted small', text: 'Drag to move, × to remove' }) : null,
+  const hdr = h('div', { class: 'home-head' + (homeEdit ? ' edit-banner' : '') },
+    homeEdit ? h('strong', { text: 'Editing Home' }) : null,
+    homeEdit ? h('span', { class: 'small', text: 'Drag or use ‹ › to move, × to remove, add more at the bottom' }) : null,
     h('span', { class: 'spacer' }),
     homeEdit ? h('button', { type: 'button', class: 'btn small', text: 'Reset', onclick: () => saveHome({ tiles: HOME_DEFAULT.tiles.slice(), panels: HOME_DEFAULT.panels.slice() }) }) : null,
     homeEdit
@@ -1246,7 +1247,6 @@ function editable(el, kind, id, l) {
     saveHome(l);
   };
   el.classList.add('wobble');
-  el.style.setProperty('--d', (Math.random() * -0.3).toFixed(2) + 's');
   el.draggable = true;
   el.dataset.kind = kind;
   el.dataset.id = id;
@@ -1280,7 +1280,9 @@ function addBar(l) {
   return h('div', { class: 'add-bar' },
     panels.length ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a panel' }),
       ...panels.map((p) => chip(HOME_PANELS[p], () => { l.panels.push(p); saveHome(l); }))) : null,
-    tiles.length ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a stat' }),
+    tiles.length && l.tiles.length >= HOME_MAX_TILES ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a stat' }),
+      h('span', { class: 'muted small', text: `Up to ${HOME_MAX_TILES} stats. Remove one to add another.` })) : null,
+    tiles.length && l.tiles.length < HOME_MAX_TILES ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a stat' }),
       ...tiles.map((t) => chip(HOME_TILES[t].label, () => { l.tiles.push(t); if (!l.panels.includes('stats')) l.panels.unshift('stats'); saveHome(l); }))) : null);
 }
 
@@ -1517,7 +1519,8 @@ function recordUndo(label, fn) {
 let undoTimer = 0;
 function flashUndo() {
   clearTimeout(undoTimer);
-  $('#undo-dd').classList.add('show');
+  // Wait for the page to finish redrawing, so the slide isn't choppy.
+  requestAnimationFrame(() => setTimeout(() => $('#undo-dd').classList.add('show'), 60));
   const hide = () => {
     if ($('#undo-dd').classList.contains('open')) { undoTimer = setTimeout(hide, 2000); return; }
     $('#undo-dd').classList.remove('show');
@@ -4118,7 +4121,7 @@ $('#reset-settings').addEventListener('click', async () => {
   try { ['crumbs.prefs', 'crumbs.tree', 'crumbs.bgimg'].forEach((k) => localStorage.removeItem(k)); } catch { /* storage blocked */ }
   Object.assign(prefs, {
     theme: 'system', palette: 'mono', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
-    newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: false, sideTab: 'folders', sideW: 296,
+    newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders', sideW: 296,
     fields: Object.fromEntries(FIELDS.map(([k, , on]) => [k, on])),
   });
   treeState.open.clear();
@@ -4182,7 +4185,7 @@ function editorChanged() {
   });
 }
 
-for (const id of ['#profile', '#admin', '#settings']) {
+for (const id of ['#profile', '#admin', '#settings', '#undo-dlg']) {
   const d = $(id);
   let downOnBackdrop = false;
   d.addEventListener('pointerdown', (e) => { downOnBackdrop = e.target === d; });
@@ -4264,8 +4267,16 @@ function renderBackups(data) {
         h('div', { class: 'who' },
           h('strong', { text: new Date(b.created * 1000).toLocaleString() }),
           h('div', { class: 'handle', text: `${b.name} · ${formatBytes(b.size)}` })),
-        h('a', { class: 'btn small', href: `/api/backups/${encodeURIComponent(b.name)}`, download: b.name }, icon('download'), 'Download')))
+        h('a', { class: 'btn small', href: `/api/backups/${encodeURIComponent(b.name)}`, download: b.name }, icon('download'), 'Download'),
+        h('button', { type: 'button', class: 'icon-btn small', title: 'Delete this backup', 'aria-label': 'Delete this backup', onclick: () => deleteBackup(b) }, icon('trash'))))
     : [h('li', { class: 'user-row muted small', text: 'No backups yet. The first one is made tonight, or press Back up now.' })]));
+}
+
+async function deleteBackup(b) {
+  const ok = await ask({ title: 'Delete this backup?', text: `${new Date(b.created * 1000).toLocaleString()} (${formatBytes(b.size)}) is deleted from the Pi for good. This can't be undone.`, ok: 'Delete' });
+  if (ok == null || ok === false) return;
+  try { renderBackups(await api('DELETE', `/api/backups/${encodeURIComponent(b.name)}`)); toast('Backup deleted'); }
+  catch (err) { toast(err.message); }
 }
 
 async function loadBackups() {

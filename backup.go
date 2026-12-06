@@ -175,6 +175,24 @@ func (a *App) handleMakeBackup(w http.ResponseWriter, r *http.Request, who *Who)
 	writeJSON(w, http.StatusOK, map[string]any{"backups": a.listBackups(), "keep": backupKeep, "hour": backupHour})
 }
 
+// DELETE /api/backups/{name}: an admin removes one backup for good.
+func (a *App) handleDeleteBackup(w http.ResponseWriter, r *http.Request, who *Who) {
+	name := r.PathValue("name")
+	if !reBackupName.MatchString(name) {
+		http.NotFound(w, r)
+		return
+	}
+	if err := os.Remove(filepath.Join(a.backupDir(), name)); err != nil {
+		if os.IsNotExist(err) {
+			http.NotFound(w, r)
+			return
+		}
+		jsonErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"backups": a.listBackups(), "keep": backupKeep, "hour": backupHour})
+}
+
 func (a *App) handleDownloadBackup(w http.ResponseWriter, r *http.Request, who *Who) {
 	name := r.PathValue("name")
 	if !reBackupName.MatchString(name) {

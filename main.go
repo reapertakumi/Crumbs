@@ -159,6 +159,7 @@ func (a *App) routes(mux *http.ServeMux, static fs.FS) {
 	mux.HandleFunc("GET /api/backups", a.admin(a.handleListBackups))
 	mux.HandleFunc("POST /api/backups", a.admin(a.handleMakeBackup))
 	mux.HandleFunc("GET /api/backups/{name}", a.admin(a.handleDownloadBackup))
+	mux.HandleFunc("DELETE /api/backups/{name}", a.admin(a.handleDeleteBackup))
 }
 
 func envOr(key, def string) string {

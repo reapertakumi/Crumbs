@@ -1051,7 +1051,8 @@ dialog.copy-dlg { width: min(760px, calc(100vw - 32px)); }
 .home-head { display: flex; align-items: center; gap: 12px; }
 .home-head h2 { margin: 0; font-size: 22px; }
 .home-head .icon-btn svg { width: 18px; height: 18px; }
-.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 4px 12px; }
+.stats > .stat { flex: 0 0 168px; }
 .stat { position: relative; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 12px; align-items: center; text-align: left;
   padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card, var(--bg)); color: var(--fg); font: inherit; cursor: pointer; }
 .stat.still { cursor: default; }
@@ -1079,14 +1080,20 @@ dialog.copy-dlg { width: min(760px, calc(100vw - 32px)); }
 .crumbs-block h3 { margin: 0 0 2px; font-size: 15px; }
 .stats-wrap { position: relative; padding: 12px; border: 1px dashed var(--line); border-radius: 16px; }
 
-/* Editing Home: everything wobbles */
-.wobble { animation: wobble .28s ease-in-out infinite alternate; animation-delay: var(--d, 0s); cursor: grab; user-select: none; }
-.stats-wrap.wobble { animation-name: wobble-soft; }
-.wobble .wobble { animation-name: wobble; }
-.wobble.dragging { opacity: .4; animation: none; }
-@keyframes wobble { from { transform: rotate(-.9deg); } to { transform: rotate(.9deg); } }
-@keyframes wobble-soft { from { transform: rotate(-.25deg); } to { transform: rotate(.25deg); } }
-@media (prefers-reduced-motion: reduce) { .wobble { animation: none; } }
+/* Editing Home: dashed outlines, a little lift, and a banner */
+.wobble { outline: 2px dashed var(--accent); outline-offset: 3px; transform: translateY(-2px); box-shadow: 0 10px 24px rgba(0,0,0,.18); cursor: grab; user-select: none; transition: transform .2s, box-shadow .2s; }
+.wobble:hover { transform: translateY(-4px); }
+.wobble .wobble { outline-width: 1.5px; }
+.stats-wrap.wobble { transform: none; box-shadow: none; }
+.wobble.dragging { opacity: .4; }
+.edit-banner { position: sticky; top: 8px; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px;
+  background: var(--accent); color: var(--accent-fg); box-shadow: var(--shadow); }
+.edit-banner strong { font-size: 15px; }
+.edit-banner .small { opacity: .85; }
+.edit-banner .btn { background: transparent; color: inherit; border-color: currentColor; }
+.edit-banner .btn.primary { background: var(--accent-fg); color: var(--accent); border-color: var(--accent-fg); }
+.home-pen { position: absolute; top: 0; right: 0; z-index: 3; }
+#home-top { position: relative; }
 .edit-x { position: absolute; top: -9px; left: -9px; z-index: 2; display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
   border: 0; border-radius: 50%; background: var(--fg); color: var(--bg); cursor: pointer; box-shadow: var(--shadow); }
 .edit-x svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
@@ -1128,9 +1135,12 @@ html:not([data-dark]) .set-marker { background: var(--fg); box-shadow: none; }
   .set-panes { padding: 18px 16px 24px; }
 }
 
-/* Undo icon: slides in after a change (pushing the profile left), away after 30 s */
-#undo-btn { width: 0; min-width: 0; padding: 0; border-width: 0; margin-left: -8px; opacity: 0; overflow: hidden; pointer-events: none;
-  transition: width .35s cubic-bezier(.2,.8,.2,1), margin .35s cubic-bezier(.2,.8,.2,1), opacity .25s; }
-#undo-dd.show #undo-btn { width: 38px; border-width: 1px; margin-left: 0; opacity: 1; pointer-events: auto; }
+/* Undo icon: slides in after a change (pushing the profile left), away after 30 s.
+   The wrapper's width animates, so the profile glides; the icon fades and grows. */
+#undo-dd { width: 0; margin-left: -8px; transition: width .4s cubic-bezier(.2,.8,.2,1), margin-left .4s cubic-bezier(.2,.8,.2,1); }
+#undo-dd.show { width: 38px; margin-left: 0; }
+#undo-btn { opacity: 0; transform: scale(.5); pointer-events: none; transition: opacity .3s, transform .4s cubic-bezier(.2,.8,.2,1); }
+#undo-dd.show #undo-btn { opacity: 1; transform: none; pointer-events: auto; }
+@media (max-width: 760px) { #undo-dd { margin-left: -4px; } #undo-dd.show { margin-left: 0; } }
 .undo-list { display: grid; gap: 2px; margin-top: 10px; }
 .home.editing { padding: 12px 10px 20px; }
