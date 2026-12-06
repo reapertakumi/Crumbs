@@ -1,20 +1,3 @@
-// Dragging in the color picker only repaints (once per frame); the choice is
-// saved when the picker closes. Saving on every move made it laggy.
-let bgColorFrame = 0;
-$('#bg-color').addEventListener('input', (e) => {
-  const v = e.target.value;
-  cancelAnimationFrame(bgColorFrame);
-  bgColorFrame = requestAnimationFrame(() => {
-    const root = document.documentElement;
-    root.style.setProperty('--plain-bg', v);
-    root.setAttribute('data-bgcolor', '');
-    if (root.dataset.bg !== 'plain') root.dataset.bg = 'plain';
-  });
-});
-$('#bg-color').addEventListener('change', (e) => {
-  prefs.bgColor = e.target.value; prefs.bg = 'plain';
-  savePrefs(); applyPrefs(); renderSettings();
-});
 'use strict';
 
 /* Crumbs front end. No framework, no build step.
@@ -3538,8 +3521,20 @@ $('#bg-file').addEventListener('change', async (e) => {
     toast('That file is not an image Crumbs can read.');
   }
 });
-// The color chip on the Plain tile: picking a color also switches to Plain.
+// Dragging in the color picker only repaints (once per frame); the choice is
+// saved when the picker closes. Saving on every move made it laggy.
+let bgColorFrame = 0;
 $('#bg-color').addEventListener('input', (e) => {
+  const v = e.target.value;
+  cancelAnimationFrame(bgColorFrame);
+  bgColorFrame = requestAnimationFrame(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--plain-bg', v);
+    root.setAttribute('data-bgcolor', '');
+    if (root.dataset.bg !== 'plain') root.dataset.bg = 'plain';
+  });
+});
+$('#bg-color').addEventListener('change', (e) => {
   prefs.bgColor = e.target.value; prefs.bg = 'plain';
   savePrefs(); applyPrefs(); renderSettings();
 });
