@@ -864,8 +864,10 @@ html[data-hide~="created"][data-hide~="updated"] .card .card-dates { display: no
   body.side-peek:not(.side-open) .sidebar { transform: none; visibility: visible; box-shadow: var(--shadow); z-index: 25; transition: transform .32s var(--ease), visibility 0s, box-shadow .32s; }
 }
 
-/* Pinned top of the sidebar; only the folder / tag list below scrolls. */
-.tree.tree-top { flex: none; overflow: visible; padding-bottom: 0; }
+/* Pinned top of the sidebar; the folder / tag list below scrolls on its own. */
+/* An opened Uncategorized scrolls inside its own part (at most half the
+   sidebar), so the folders and tags below stay reachable. */
+.tree.tree-top { flex: none; max-height: 50%; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 0; }
 /* Drag handle on the sidebar's right edge. */
 .side-resize { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; cursor: col-resize; z-index: 2; }
 .side-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background .15s; }
