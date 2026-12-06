@@ -76,7 +76,7 @@ func (a *App) handleBulk(w http.ResponseWriter, r *http.Request, who *Who) {
 			jsonErr(w, http.StatusBadRequest, "give the tag a name")
 			return
 		}
-	case "trash", "restore", "delete", "pin", "unpin", "describe":
+	case "trash", "restore", "delete", "pin", "unpin", "describe", "later", "unlater":
 	default:
 		jsonErr(w, http.StatusBadRequest, "unknown action")
 		return
@@ -129,6 +129,8 @@ func (a *App) handleBulk(w http.ResponseWriter, r *http.Request, who *Who) {
 		case "delete":
 			_, err = tx.Exec(`DELETE FROM bookmarks WHERE id = ?`, id)
 			gone = append(gone, id)
+		case "later", "unlater":
+			_, err = tx.Exec(`UPDATE bookmarks SET read_later = ? WHERE id = ?`, boolInt(in.Action == "later"), id)
 		case "describe":
 			d := in.Description
 			if in.Descriptions != nil {

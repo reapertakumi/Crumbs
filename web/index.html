@@ -181,6 +181,7 @@
         <span class="spacer"></span>
         <button class="btn small" type="button" id="view-empty" hidden>Empty trash</button>
       </div>
+      <section id="home" class="home" hidden></section>
       <section id="grid" class="grid"></section>
       <p id="empty" class="empty" hidden></p>
     </main>
@@ -523,11 +524,12 @@
       <div class="setting">
         <div class="setting-label">Open Crumbs at</div>
         <div class="seg" id="set-start">
+          <button type="button" data-v="home">Home</button>
           <button type="button" data-v="all">All crumbs</button>
           <button type="button" data-v="last">Last place visited</button>
         </div>
       </div>
-      <p class="muted small">The settings above are saved in this browser only.</p>
+      <p class="muted small">Look and behavior follow your account. Card size, sidebar width and where you were stay on this device.</p>
 
       <div class="section">
         <h3>Maintenance</h3>
@@ -543,6 +545,12 @@
           <button class="btn small" type="button" id="check-links">Check now</button>
         </div>
         <p class="muted small maint-status" id="check-status"></p>
+        <div class="maint-row" id="copy-all-row">
+          <div><strong>Save copies of all crumbs</strong>
+            <span class="muted small">Older crumbs get a readable copy of their page too, so you can still read them if the site goes away. It runs slowly in the background, about one page a second.</span></div>
+          <button class="btn small" type="button" id="copy-all">Save copies</button>
+        </div>
+        <p class="muted small maint-status" id="copy-all-status"></p>
       </div>
 
       <div class="section">

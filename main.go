@@ -110,6 +110,8 @@ func (a *App) routes(mux *http.ServeMux, static fs.FS) {
 	mux.HandleFunc("POST /api/bookmarks/{id}/copy", a.user(a.handleSaveCopy))
 	mux.HandleFunc("DELETE /api/bookmarks/{id}/copy", a.user(a.handleDeleteCopy))
 	mux.HandleFunc("GET /api/copies/search", a.user(a.handleSearchCopies))
+	mux.HandleFunc("POST /api/copies/all", a.user(a.handleCopyAll))
+	mux.HandleFunc("GET /api/copies/status", a.user(a.handleCopyStatus))
 	mux.HandleFunc("PUT /api/me/prefs", a.user(a.handleSavePrefs))
 	mux.HandleFunc("DELETE /api/trash", a.user(a.handleEmptyTrash))
 	mux.HandleFunc("POST /api/dedupe", a.user(a.handleDedupe))
