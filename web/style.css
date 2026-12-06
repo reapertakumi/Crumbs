@@ -1018,3 +1018,27 @@ html[data-layout="compact"] .badge-pin { display: none; }
   #theme-btn { display: none; } /* Day / Night is still in Settings */
   .brand { padding: 4px 2px; }
 }
+
+/* Undo history (header) */
+#undo-btn { position: relative; }
+#undo-btn.has-undo::after { content: ""; position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
+.undo-menu { width: min(340px, calc(100vw - 24px)); }
+.undo-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 9px; }
+.undo-row:hover { background: var(--hover); }
+.undo-what { flex: 1; min-width: 0; display: grid; }
+.undo-what span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.undo-what small { font-size: 12px; }
+.undo-row.done .undo-what span { color: var(--muted); text-decoration: line-through; }
+/* Bulk edit */
+#bulk-form .check { margin: 4px 0 8px; }
+#bulk-form textarea { margin-bottom: 16px; }
+#bulk-form textarea:disabled { opacity: .5; }
+/* Saved page copy reader */
+dialog.copy-dlg { width: min(760px, calc(100vw - 32px)); }
+.copy-head { min-width: 0; }
+.copy-head h2 { overflow-wrap: anywhere; }
+.copy-text { max-height: min(62vh, 640px); overflow: auto; margin: 4px 0 14px; padding: 4px 18px 4px 2px;
+  font: 16px/1.65 Georgia, "Iowan Old Style", "Palatino Linotype", serif; }
+.copy-text p { margin: 0 0 1em; white-space: pre-line; overflow-wrap: anywhere; }
+.copy-text h3 { margin: 1.2em 0 .5em; font: 600 18px/1.3 system-ui, sans-serif; }
+.menu .undo-row .btn { width: auto; flex: none; padding: 0 12px; justify-content: center; }

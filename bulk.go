@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -46,13 +47,16 @@ func (a *App) ownedRows(uid int64, ids []int64) map[int64]*bulkRow {
 	return out
 }
 
-// handleBulk: {"ids":[...], "action":"move|trash|restore|delete|addTag|removeTag", "folderId":n|null, "tag":"x"}
+// handleBulk: {"ids":[...], "action":"move|trash|restore|delete|addTag|removeTag|pin|unpin|describe", "folderId":n|null, "tag":"x"}
 func (a *App) handleBulk(w http.ResponseWriter, r *http.Request, who *Who) {
 	var in struct {
 		IDs      []int64 `json:"ids"`
 		Action   string  `json:"action"`
 		FolderID *int64  `json:"folderId"`
 		Tag      string  `json:"tag"`
+		// describe: one new description for all, or one per crumb (for undo)
+		Description  string            `json:"description"`
+		Descriptions map[string]string `json:"descriptions"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || len(in.IDs) == 0 || len(in.IDs) > 50000 {
@@ -72,7 +76,7 @@ func (a *App) handleBulk(w http.ResponseWriter, r *http.Request, who *Who) {
 			jsonErr(w, http.StatusBadRequest, "give the tag a name")
 			return
 		}
-	case "trash", "restore", "delete", "pin", "unpin":
+	case "trash", "restore", "delete", "pin", "unpin", "describe":
 	default:
 		jsonErr(w, http.StatusBadRequest, "unknown action")
 		return
@@ -125,6 +129,17 @@ func (a *App) handleBulk(w http.ResponseWriter, r *http.Request, who *Who) {
 		case "delete":
 			_, err = tx.Exec(`DELETE FROM bookmarks WHERE id = ?`, id)
 			gone = append(gone, id)
+		case "describe":
+			d := in.Description
+			if in.Descriptions != nil {
+				v, ok := in.Descriptions[strconv.FormatInt(id, 10)]
+				if !ok {
+					skipped++
+					continue
+				}
+				d = v
+			}
+			_, err = tx.Exec(`UPDATE bookmarks SET description = ?, updated_at = ? WHERE id = ?`, clip(strings.TrimSpace(d), 2000), now, id)
 		case "addTag", "removeTag":
 			var next []string
 			if in.Action == "addTag" {

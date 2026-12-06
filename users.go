@@ -16,7 +16,8 @@ import (
 var errStorageFull = errors.New("storage limit reached: delete some crumbs or ask an admin for more space")
 
 const usageSQL = `(SELECT COALESCE(SUM(b.thumb_size + b.icon_size + length(b.name) + length(b.url) + length(b.description)), 0)
-	FROM bookmarks b WHERE b.user_id = u.id) + u.avatar_size`
+	FROM bookmarks b WHERE b.user_id = u.id) + u.avatar_size
+	+ (SELECT COALESCE(SUM(c.size), 0) FROM page_copies c WHERE c.user_id = u.id)`
 
 func (a *App) storageUsed(uid int64) int64 {
 	var n int64
@@ -190,11 +191,12 @@ type adminUser struct {
 	LimitRequest int64 `json:"limitRequest"`
 	Created      int64 `json:"created"`
 	Bookmarks    int   `json:"bookmarks"`
+	PageCopies   bool  `json:"pageCopies"`
 }
 
 func (a *App) handleListUsers(w http.ResponseWriter, r *http.Request, who *Who) {
 	rows, err := a.db.Query(`
-		SELECT u.id, u.username, u.display_name, u.is_admin, u.avatar, u.blocked, u.storage_limit, u.limit_request, u.created_at,
+		SELECT u.id, u.username, u.display_name, u.is_admin, u.avatar, u.blocked, u.storage_limit, u.limit_request, u.created_at, u.page_copies,
 		       (SELECT COUNT(*) FROM bookmarks b WHERE b.user_id = u.id AND b.deleted_at = 0), ` + usageSQL + `
 		FROM users u ORDER BY u.id`)
 	if err != nil {
@@ -204,16 +206,17 @@ func (a *App) handleListUsers(w http.ResponseWriter, r *http.Request, who *Who) 
 	users := []adminUser{}
 	for rows.Next() {
 		var u adminUser
-		var admin, blocked int
+		var admin, blocked, copies int
 		var av string
 		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &admin, &av, &blocked, &u.StorageLimit, &u.LimitRequest,
-			&u.Created, &u.Bookmarks, &u.StorageUsed); err != nil {
+			&u.Created, &copies, &u.Bookmarks, &u.StorageUsed); err != nil {
 			rows.Close()
 			jsonErr(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		u.IsAdmin = admin == 1
 		u.Blocked = blocked == 1
+		u.PageCopies = copies == 1
 		u.Avatar = avatarURL(u.ID, av)
 		users = append(users, u)
 	}
@@ -275,6 +278,7 @@ func (a *App) handlePatchUser(w http.ResponseWriter, r *http.Request, who *Who) 
 		IsAdmin      *bool   `json:"isAdmin"`
 		Blocked      *bool   `json:"blocked"`
 		StorageLimit *int64  `json:"storageLimit"`
+		PageCopies   *bool   `json:"pageCopies"`
 	}
 	if err := readJSON(w, r, &in); err != nil {
 		jsonErr(w, http.StatusBadRequest, "bad request")
@@ -343,6 +347,12 @@ func (a *App) handlePatchUser(w http.ResponseWriter, r *http.Request, who *Who) 
 		a.db.Exec(`UPDATE users SET blocked = ? WHERE id = ?`, boolInt(*in.Blocked), id)
 		if *in.Blocked {
 			a.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, id)
+		}
+	}
+	if in.PageCopies != nil {
+		a.db.Exec(`UPDATE users SET page_copies = ? WHERE id = ?`, boolInt(*in.PageCopies), id)
+		if !*in.PageCopies { // turning copies off frees their space
+			a.db.Exec(`DELETE FROM page_copies WHERE user_id = ?`, id)
 		}
 	}
 	if in.StorageLimit != nil {

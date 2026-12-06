@@ -201,6 +201,7 @@ func (a *App) importFor(w http.ResponseWriter, r *http.Request, uid int64) {
 	now := time.Now().Unix()
 	newFolders := 0
 	ids := []int64{}
+	importedURLs := []string{}
 	for _, it := range items {
 		var parent int64
 		if it.folder != nil {
@@ -248,10 +249,14 @@ func (a *App) importFor(w http.ResponseWriter, r *http.Request, uid int64) {
 		}
 		id, _ := res.LastInsertId()
 		ids = append(ids, id)
+		importedURLs = append(importedURLs, it.URL)
 	}
 	if err := tx.Commit(); err != nil {
 		jsonErr(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	for i, id := range ids {
+		a.queueCopy(uid, id, importedURLs[i])
 	}
 	if skipped == nil {
 		skipped = []skippedItem{}

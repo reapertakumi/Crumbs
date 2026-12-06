@@ -114,6 +114,13 @@ func openDB(dsn string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
+	for _, stmt := range strings.Split(copiesSchema, ";
+") {
+		if _, err := db.Exec(stmt); err != nil {
+			db.Close()
+			return nil, err
+		}
+	}
 	return db, nil
 }
 
@@ -131,6 +138,8 @@ func migrate(db *sql.DB) error {
 		{"users", "smart_folders", "TEXT NOT NULL DEFAULT ''"},
 		{"users", "limit_request", "INTEGER NOT NULL DEFAULT 0"},
 		{"users", "limit_answer", "TEXT NOT NULL DEFAULT ''"},
+		{"users", "page_copies", "INTEGER NOT NULL DEFAULT 1"},
+		{"users", "prefs", "TEXT NOT NULL DEFAULT ''"},
 		{"bookmarks", "thumb_size", "INTEGER NOT NULL DEFAULT 0"},
 		{"bookmarks", "icon_size", "INTEGER NOT NULL DEFAULT 0"},
 		{"bookmarks", "deleted_at", "INTEGER NOT NULL DEFAULT 0"},

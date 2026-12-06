@@ -139,6 +139,12 @@
           </button>
           <div class="menu right" role="menu" id="me-menu"></div>
         </div>
+        <div class="dd" id="undo-dd">
+          <button class="icon-btn" type="button" data-dd aria-haspopup="menu" aria-expanded="false" id="undo-btn" aria-label="Recent actions" title="Recent actions" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.7"/><path d="M4 4v4.7h4.7M12 8v4l3 2"/></svg>
+          </button>
+          <div class="menu right undo-menu" role="menu" id="undo-menu"></div>
+        </div>
         <button class="icon-btn" type="button" id="theme-btn" aria-label="Theme: System" title="Theme: System"></button>
       </div>
     </header>
@@ -236,6 +242,45 @@
         <button class="icon-btn" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       <div class="keys-list" id="keys-list"></div>
+    </div>
+  </dialog>
+
+  <!-- Bulk edit: many crumbs at once -->
+  <dialog id="bulk-dlg" class="narrow" aria-labelledby="bulk-title">
+    <form class="modal-body" id="bulk-form" novalidate>
+      <div class="modal-head">
+        <h2 id="bulk-title">Edit crumbs</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <p class="error" id="bulk-error" hidden></p>
+      <label>Folder<select name="folder"></select></label>
+      <label>Add tags<input name="addTags" placeholder="recipes, later" autocomplete="off"></label>
+      <label>Remove tags<input name="removeTags" placeholder="old" autocomplete="off"></label>
+      <label class="check"><input type="checkbox" name="setDesc"> Replace the description of all of them</label>
+      <label class="sr-only" for="bulk-desc">New description</label>
+      <textarea id="bulk-desc" name="description" rows="3" placeholder="Leave empty to clear it" disabled></textarea>
+      <div class="row rev">
+        <button class="btn primary" type="submit" id="bulk-save">Apply</button>
+        <button class="btn ghost" type="button" data-close>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- A saved copy of a page -->
+  <dialog id="copy-dlg" class="copy-dlg" aria-labelledby="copy-title">
+    <div class="modal-body">
+      <div class="modal-head">
+        <div class="copy-head">
+          <h2 id="copy-title">Saved copy</h2>
+          <div class="muted small" id="copy-meta"></div>
+        </div>
+        <button class="icon-btn" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <article class="copy-text" id="copy-text"></article>
+      <div class="row">
+        <a class="btn small" id="copy-open" target="_blank" rel="noopener noreferrer">Open the original</a>
+        <button class="btn small" type="button" id="copy-again">Save again</button>
+      </div>
     </div>
   </dialog>
 
