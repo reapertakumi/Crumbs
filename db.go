@@ -114,8 +114,7 @@ func openDB(dsn string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
-	for _, stmt := range strings.Split(copiesSchema, ";
-") {
+	for _, stmt := range strings.Split(copiesSchema, ";\n") {
 		if _, err := db.Exec(stmt); err != nil {
 			db.Close()
 			return nil, err
