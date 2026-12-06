@@ -549,21 +549,9 @@ const SHORTCUTS = {
   '?': { keys: '?', label: 'This list', run: () => showShortcuts() },
 };
 // ---- saved page copies ----
-async function openCopy(b, tab) {
+async function openCopy(b) {
   try {
     const c = await api('GET', `/api/bookmarks/${b.id}/copy`);
-    const tabs = [['text', 'Text', true], ['page', 'Full page', c.hasPage], ['shot', 'Screenshot', c.hasShot]].filter((t) => t[2]);
-    const show = (k) => {
-      for (const btn of $('#copy-tabs').children) btn.classList.toggle('on', btn.dataset.k === k);
-      $('#copy-text').hidden = k !== 'text';
-      const view = $('#copy-view');
-      view.hidden = k === 'text';
-      if (k === 'page') view.replaceChildren(h('iframe', { src: `/api/bookmarks/${b.id}/copy/page`, sandbox: 'allow-popups allow-popups-to-escape-sandbox', title: 'Saved page', referrerpolicy: 'no-referrer' }));
-      if (k === 'shot') view.replaceChildren(h('img', { src: `/api/bookmarks/${b.id}/copy/shot?v=${c.savedAt}`, alt: 'Screenshot of the page' }));
-      $('#copy-dlg').classList.toggle('wide', k !== 'text');
-    };
-    $('#copy-tabs').hidden = tabs.length < 2;
-    $('#copy-tabs').replaceChildren(...tabs.map(([k, label]) => h('button', { type: 'button', 'data-k': k, text: label, onclick: () => show(k) })));
     $('#copy-title').textContent = c.title || b.name;
     $('#copy-meta').textContent = `Saved ${new Date(c.savedAt * 1000).toLocaleString()} · ${formatBytes(c.size)}` + (b.link === 2 ? ' · the site seems to be gone' : '');
     const open = $('#copy-open');
@@ -572,7 +560,6 @@ async function openCopy(b, tab) {
       ? h('h3', { text: p.slice(3) })
       : h('p', { text: p })));
     $('#copy-again').onclick = () => saveCopyNow(b, true);
-    show(tabs.some((t) => t[0] === tab) ? tab : (c.hasPage ? 'page' : c.hasShot ? 'shot' : 'text'));
     $('#copy-dlg').showModal();
     $('#copy-text').scrollTop = 0;
   } catch (err) { toast(err.message); }
@@ -933,7 +920,7 @@ async function loadBookmarks() {
   S.storage = data.storage || null;
   S.limitRequests = data.limitRequests || 0;
   S.pageCopies = data.pageCopies !== false;
-  S.copySettings = data.copySettings || { new: 'text', import: 'text', shots: false };
+  S.copySettings = data.copySettings || { new: 'text' };
   if (!prefsFromServer) {
     prefsFromServer = true;
     if (data.prefs && typeof data.prefs === 'object' && !Array.isArray(data.prefs)) {
@@ -3470,48 +3457,22 @@ $('#io-fetch').addEventListener('click', async () => {
 
 // Save copies of every older crumb that has none, then show how far it got.
 let copyPoll = 0;
-// What to save for new and imported crumbs (none, text, full page, screenshot).
+// Keep a text copy of new crumbs, or not. Full pages and screenshots come
+// from the browser extension.
 function renderCopyModes() {
-  const cs = S.copySettings || {};
-  for (const [id, key] of [['#copy-new', 'new'], ['#copy-import', 'import']]) {
-    for (const b of $(id).querySelectorAll('button')) {
-      b.classList.toggle('on', b.dataset.v === (cs[key] || 'text'));
-      b.setAttribute('aria-pressed', String(b.dataset.v === (cs[key] || 'text')));
-      if (b.dataset.v === 'shot') { b.disabled = !cs.shots; b.title = cs.shots ? '' : 'Screenshots need Chromium on the Pi (included in the Docker image)'; }
-    }
+  const v = (S.copySettings || {}).new || 'text';
+  for (const b of $('#copy-new').querySelectorAll('button')) {
+    b.classList.toggle('on', b.dataset.v === v);
+    b.setAttribute('aria-pressed', String(b.dataset.v === v));
   }
-  const opt = $('#copy-all-mode').querySelector('option[value="shot"]');
-  opt.disabled = !cs.shots;
-  $('#copy-shot-note').hidden = !!cs.shots;
 }
-for (const [id, key] of [['#copy-new', 'new'], ['#copy-import', 'import']]) {
-  $(id).addEventListener('click', async (e) => {
-    const b = e.target.closest('button[data-v]');
-    if (!b || b.disabled) return;
-    try {
-      S.copySettings = await api('PUT', '/api/me/copies', { [key]: b.dataset.v });
-      renderCopyModes();
-    } catch (err) { toast(err.message); }
-  });
-}
-async function showCopyStatus() {
-  renderCopyModes();
-  clearTimeout(copyPoll);
-  const el = $('#copy-all-status');
-  try {
-    const s = await api('GET', '/api/copies/status');
-    $('#copy-all-row').hidden = !s.on;
-    el.textContent = s.on ? `${s.copied} of ${s.total} crumbs have a saved copy` + (s.waiting ? ` · ${s.waiting} still waiting` : '') : '';
-    if (s.waiting && $('#settings').open) copyPoll = setTimeout(showCopyStatus, 3000);
-  } catch { el.textContent = ''; }
-}
-$('#copy-all').addEventListener('click', async () => {
-  try {
-    const r = await api('POST', '/api/copies/all?mode=' + encodeURIComponent($('#copy-all-mode').value));
-    toast(r.queued ? `Saving ${r.queued} cop${r.queued === 1 ? 'y' : 'ies'} in the background` : 'Every crumb already has a copy');
-    showCopyStatus();
-  } catch (err) { toast(err.message); }
+$('#copy-new').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-v]');
+  if (!b) return;
+  try { S.copySettings = await api('PUT', '/api/me/copies', { new: b.dataset.v }); renderCopyModes(); }
+  catch (err) { toast(err.message); }
 });
+
 $('#refresh-all').addEventListener('click', async () => {
   const keep = S.list.filter((b) => b.thumbManual).length;
   const ok = await ask({
@@ -3879,7 +3840,7 @@ function openSettings(tab) {
 const SEGMENTS = [['#set-theme', 'theme'], ['#set-layout', 'layout'], ['#set-skin', 'skin'], ['#set-bg', 'bg'], ['#set-start', 'startAt']];
 
 function renderSettings() {
-  showCopyStatus();
+  renderCopyModes();
   for (const [id, key] of SEGMENTS) {
     for (const b of $(id).querySelectorAll('button[data-v]')) {
       b.classList.toggle('on', b.dataset.v === prefs[key]);

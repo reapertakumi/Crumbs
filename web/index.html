@@ -270,9 +270,7 @@
         </div>
         <button class="icon-btn" type="button" data-close aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
-      <div class="copy-tabs seg" id="copy-tabs" hidden></div>
       <article class="copy-text" id="copy-text"></article>
-      <div class="copy-view" id="copy-view" hidden></div>
       <div class="row">
         <a class="btn small" id="copy-open" target="_blank" rel="noopener noreferrer">Open the original</a>
         <button class="btn small" type="button" id="copy-again">Save again</button>
@@ -579,23 +577,11 @@
             </div>
             <p class="muted small maint-status" id="check-status"></p>
         <h3>Saved pages</h3>
-        <p class="muted small">So you can still read a crumb when its site goes away. Text is small; a full page keeps the look with pictures (about 0.5–5 MB); a screenshot is a picture of the page. All count toward your storage.</p>
         <div class="setting">
-          <div class="setting-label">When I add a crumb</div>
-          <div class="seg" id="copy-new"><button type="button" data-v="none">None</button><button type="button" data-v="text">Text</button><button type="button" data-v="page">Full page</button><button type="button" data-v="shot">Screenshot</button></div>
+          <div class="setting-label">When I add a crumb, keep a text copy of the page</div>
+          <div class="seg" id="copy-new"><button type="button" data-v="none">Off</button><button type="button" data-v="text">On</button></div>
+          <p class="muted small">So you can still read it if the site goes away. Small, and counts toward your storage.</p>
         </div>
-        <div class="setting">
-          <div class="setting-label">When I import bookmarks</div>
-          <div class="seg" id="copy-import"><button type="button" data-v="none">None</button><button type="button" data-v="text">Text</button><button type="button" data-v="page">Full page</button><button type="button" data-v="shot">Screenshot</button></div>
-        </div>
-        <p class="muted small" id="copy-shot-note" hidden>Screenshots need Chromium on the Pi. It comes with the Docker image; on other setups, full page is used instead.</p>
-        <div class="maint-row" id="copy-all-row">
-          <div><strong>Save pages of all older crumbs</strong>
-            <span class="muted small">Crumbs that don't have one yet get saved too. It runs slowly in the background, one page at a time.</span></div>
-          <select id="copy-all-mode" class="small-select"><option value="text">Text</option><option value="page">Full page</option><option value="shot">Screenshot</option></select>
-          <button class="btn small" type="button" id="copy-all">Save</button>
-        </div>
-            <p class="muted small maint-status" id="copy-all-status"></p>
           </div>
 
       </section>

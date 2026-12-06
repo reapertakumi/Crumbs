@@ -1146,12 +1146,3 @@ html:not([data-dark]) .set-marker { background: var(--fg); box-shadow: none; }
 .undo-list { display: grid; gap: 2px; margin-top: 10px; }
 .home.editing { padding: 12px 10px 20px; }
 
-/* Saved page reader: Text / Full page / Screenshot */
-.copy-tabs { margin: 0 0 12px; }
-.copy-tabs button.on { background: var(--fg); color: var(--bg); }
-dialog.copy-dlg.wide { width: min(1100px, calc(100vw - 32px)); }
-.copy-view { height: min(70vh, 760px); margin-bottom: 12px; border: 1px solid var(--line); border-radius: 12px; overflow: auto; background: #fff; }
-.copy-view iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
-.copy-view img { display: block; width: 100%; height: auto; }
-.small-select { width: auto; height: 32px; padding: 0 28px 0 10px; font-size: 13px; }
-#copy-all-row { align-items: center; gap: 8px; }
