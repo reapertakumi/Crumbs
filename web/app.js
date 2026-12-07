@@ -29,6 +29,7 @@ const UI_ICONS = {
   inbox: '<path d="M3 13l2.5-7.5A2 2 0 0 1 7.4 4h9.2a2 2 0 0 1 1.9 1.5L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/>',
   all: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
   arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/>',
@@ -818,7 +819,7 @@ function setSearchOpen(open) {
 }
 q.addEventListener('focus', () => setSearchOpen(true));
 q.addEventListener('blur', () => { if (!q.value || narrow()) setSearchOpen(false); });
-q.addEventListener('input', () => { S.q = q.value; filterGrid(); searchCopiesSoon(); });
+q.addEventListener('input', () => { searchFrom = 'header'; S.q = q.value; filterGrid(); searchCopiesSoon(); });
 // Words found only inside saved page copies (asked from the Pi, a moment after typing stops).
 let copyHits = new Set(), copyHitsFor = '', copyTimer = 0;
 function searchCopiesSoon() {
@@ -984,6 +985,7 @@ async function loadBookmarks() {
       for (const [k, v] of Object.entries(data.prefs)) if (!LOCAL_PREFS.has(k)) prefs[k] = v;
       writeStore('crumbs.prefs', prefs);
       applyPrefs();
+      layoutHeader();
     } else if (S.me && !S.guest) {
       savePrefs(); // first time: this browser's settings become the account's
     }
@@ -1237,6 +1239,8 @@ const HOME_TILES = {
 const HOME_PANELS = {
   stats: 'Stats', crumbs: 'All crumbs', added: 'Added lately', newest: 'Newest crumbs', favorites: 'Favorites',
   sites: 'Top sites', folders: 'Biggest folders', tags: 'Top tags', rediscover: 'Rediscover',
+  // Header items as panels (they can be dragged between the header and Home).
+  'h-search': 'Search', 'h-add': 'Quick add', 'h-sort': 'Sort', 'h-view': 'View', 'h-theme': 'Day / Night',
 };
 const HOME_DEFAULT = { tiles: ['crumbs', 'folders', 'tags', 'favorites', 'copies', 'trash'], panels: ['stats', 'added', 'newest', 'crumbs'] };
 let homeEdit = false;
@@ -1252,21 +1256,36 @@ function addedSince(d) { const t = d.getTime() / 1000; return S.list.filter((b) 
 
 // Shows or hides Home. Returns whether the crumbs grid shows too.
 function layoutHome() {
-  const on = S.view === null && !S.q.trim();
-  if (!on) homeEdit = false;
+  const l = homeLayout();
+  const typed = !!S.q.trim();
+  // Words typed in Home's own search panel keep Home on screen, results below it.
+  const on = S.view === null && (!typed || (searchFrom === 'home' && l.panels.includes('h-search')));
+  if (!on && homeEdit) { homeEdit = false; layoutHeader(); }
   $('#home-top').hidden = !on;
   $('#home-bottom').hidden = !on || homeEdit;
   if (!on) return true;
-  const l = homeLayout();
   const at = l.panels.indexOf('crumbs');
+  // Rebuilding the panels must not steal the cursor from a panel's search box.
+  const ae = document.activeElement;
+  const keep = ae?.dataset?.hpanel ? { k: ae.dataset.hpanel, s: ae.selectionStart, e: ae.selectionEnd } : null;
+  const refocus = () => {
+    if (!keep) return;
+    const n = document.querySelector(`[data-hpanel="${keep.k}"]`);
+    if (!n || n === document.activeElement) return;
+    n.focus();
+    try { n.setSelectionRange(keep.s, keep.e); } catch { /* not a text box */ }
+  };
   const hdr = h('div', { class: 'home-head' + (homeEdit ? ' edit-banner' : '') },
     homeEdit ? h('strong', { text: 'Editing Home' }) : null,
-    homeEdit ? h('span', { class: 'small', text: 'Hold and drag to move, × to remove, add more at the bottom' }) : null,
+    homeEdit ? h('span', { class: 'small', text: 'Hold and drag to move, also in the header and between the header and Home. × removes, add more at the bottom.' }) : null,
     h('span', { class: 'spacer' }),
-    homeEdit ? h('button', { type: 'button', class: 'btn small', text: 'Reset', onclick: () => saveHome({ tiles: HOME_DEFAULT.tiles.slice(), panels: HOME_DEFAULT.panels.slice() }) }) : null,
+    homeEdit ? h('button', { type: 'button', class: 'btn small', text: 'Reset', onclick: () => {
+      delete prefs.header;
+      saveLayouts(null, { tiles: HOME_DEFAULT.tiles.slice(), panels: HOME_DEFAULT.panels.slice() });
+    } }) : null,
     homeEdit
-      ? h('button', { type: 'button', class: 'btn small primary', text: 'Done', onclick: () => { homeEdit = false; filterGrid(); } })
-      : h('button', { type: 'button', class: 'icon-btn', title: 'Edit Home', 'aria-label': 'Edit Home', onclick: () => { homeEdit = true; filterGrid(); } }, icon('edit')));
+      ? h('button', { type: 'button', class: 'btn small primary', text: 'Done', onclick: () => { homeEdit = false; layoutHeader(); filterGrid(); } })
+      : h('button', { type: 'button', class: 'icon-btn', title: 'Edit Home and the header', 'aria-label': 'Edit Home and the header', onclick: () => { homeEdit = true; layoutHeader(); filterGrid(); } }, icon('edit')));
   const top = h('div', { class: 'home' + (homeEdit ? ' editing' : '') }, hdr);
   if (homeEdit) {
     placeBlocks(top, l.panels, l);
@@ -1280,7 +1299,8 @@ function layoutHome() {
   if (at >= 0) placeBlocks(bottom, l.panels.slice(at + 1), l);
   $('#home-top').replaceChildren(top);
   $('#home-bottom').replaceChildren(bottom);
-  return at >= 0;
+  refocus();
+  return at >= 0 || typed;
 }
 
 // Full-width blocks (stats, crumbs) stand alone; the others share rows.
@@ -1302,54 +1322,33 @@ function editable(el, kind, id, l) {
   el.dataset.id = id;
   // Press and drag to move (mouse, pen or finger). A ghost follows the
   // pointer; the piece under it shows where the dragged one will land.
+  // Search, Add, Sort, View and Day / Night panels can go back into the header.
   el.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || e.target.closest('.edit-x')) return;
     e.stopPropagation();
-    const start = { x: e.clientX, y: e.clientY };
-    let ghost = null, target = null, after = false;
-    const r0 = el.getBoundingClientRect();
-    const mark = (t, a) => {
-      document.querySelectorAll('.drop-before, .drop-after').forEach((x) => x.classList.remove('drop-before', 'drop-after'));
-      if (t) t.classList.add(a ? 'drop-after' : 'drop-before');
-    };
-    const move = (ev) => {
-      if (!ghost) {
-        if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
-        ghost = el.cloneNode(true);
-        ghost.classList.add('drag-ghost');
-        ghost.style.setProperty('width', r0.width + 'px');
-        ghost.style.setProperty('height', r0.height + 'px');
-        document.body.append(ghost);
-        el.classList.add('dragging');
-      }
-      ghost.style.setProperty('transform', `translate(${ev.clientX - start.x + r0.left}px, ${ev.clientY - start.y + r0.top}px)`);
-      ghost.hidden = true;
-      const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(`[data-kind="${kind}"]`);
-      ghost.hidden = false;
-      target = under && under !== el ? under : null;
-      if (target) {
-        const r = target.getBoundingClientRect();
-        after = kind === 'tile' || r.height < 120 ? ev.clientX > r.left + r.width / 2 : ev.clientY > r.top + r.height / 2;
-      }
-      mark(target, after);
-      ev.preventDefault();
-    };
-    const up = () => {
-      removeEventListener('pointermove', move);
-      removeEventListener('pointerup', up);
-      removeEventListener('pointercancel', up);
-      mark(null);
-      el.classList.remove('dragging');
-      ghost?.remove();
-      if (!ghost || !target) return;
-      const to = target.dataset.id;
-      list.splice(list.indexOf(id), 1);
-      list.splice(list.indexOf(to) + (after ? 1 : 0), 0, id);
-      saveHome(l);
-    };
-    addEventListener('pointermove', move, { passive: false });
-    addEventListener('pointerup', up);
-    addEventListener('pointercancel', up);
+    dragWithGhost(el, e,
+      (x, y) => {
+        const under = document.elementFromPoint(x, y)?.closest(`[data-kind="${kind}"]`);
+        if (under && under !== el) {
+          const r = under.getBoundingClientRect();
+          const after = kind === 'tile' || r.height < 120 ? x > r.left + r.width / 2 : y > r.top + r.height / 2;
+          return { where: 'home', ref: under.dataset.id, after, el: under };
+        }
+        if (kind === 'panel' && PANEL_HEADER[id]) {
+          const hd = headerDrop(x, y);
+          if (hd) return { ...hd, where: 'header' };
+        }
+        return null;
+      },
+      (spot) => {
+        if (spot.where === 'header') {
+          l.panels = l.panels.filter((p) => p !== id);
+          return saveLayouts(placeInHeader(headerLayout(), PANEL_HEADER[id], spot), l);
+        }
+        list.splice(list.indexOf(id), 1);
+        list.splice(list.indexOf(spot.ref) + (spot.after ? 1 : 0), 0, id);
+        saveHome(l);
+      });
   });
   el.append(h('button', { type: 'button', class: 'edit-x', title: 'Remove', 'aria-label': 'Remove', onclick: (e) => {
     e.stopPropagation(); list.splice(list.indexOf(id), 1); saveHome(l);
@@ -1361,7 +1360,10 @@ function addBar(l) {
   const chip = (label, fn) => h('button', { type: 'button', class: 'add-chip', onclick: fn }, '+ ' + label);
   const panels = Object.keys(HOME_PANELS).filter((p) => !l.panels.includes(p));
   const tiles = Object.keys(HOME_TILES).filter((t) => !l.tiles.includes(t));
+  const missing = Object.keys(HEADER_PANEL).filter((id) => !headerHas(id));
   return h('div', { class: 'add-bar' },
+    missing.length ? h('div', { class: 'add-group' }, h('strong', { text: 'Add to the header' }),
+      ...missing.map((id) => chip(HEADER_ITEMS[id], () => addToHeader(id)))) : null,
     panels.length ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a panel' }),
       ...panels.map((p) => chip(HOME_PANELS[p], () => { l.panels.push(p); saveHome(l); }))) : null,
     tiles.length && l.tiles.length >= HOME_MAX_TILES ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a stat' }),
@@ -1441,6 +1443,49 @@ function homeBlock(id, l) {
       const top = allTags().filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 6);
       return panel('Top tags', null, ...(top.length ? top.map(([t, n]) => row('#' + t, n, () => selectView('tag:' + t))) : [none('No tags yet.')]));
     }
+    case 'h-search': {
+      const input = h('input', { type: 'search', class: 'hp-input', placeholder: 'Search crumbs...', autocomplete: 'off',
+        'aria-label': 'Search crumbs', 'data-hpanel': 'search', disabled: homeEdit,
+        oninput: (e) => { searchFrom = 'home'; S.q = e.target.value; q.value = S.q; filterGrid(); searchCopiesSoon(); },
+        onkeydown: (e) => { if (e.key === 'Escape') { e.target.value = ''; S.q = ''; q.value = ''; filterGrid(); } } });
+      input.value = S.q;
+      return panel('Search', null, h('label', { class: 'hp-search' }, icon('search'), input));
+    }
+    case 'h-add': {
+      const input = h('input', { type: 'text', inputmode: 'url', class: 'hp-input', placeholder: 'Paste a link', autocomplete: 'off',
+        'aria-label': 'Link to add', 'data-hpanel': 'add', disabled: homeEdit });
+      const form = h('form', { class: 'hp-add', onsubmit: (e) => {
+        e.preventDefault();
+        const v = input.value.trim();
+        input.value = '';
+        openEditor(null, v ? normalizeUrl(v) : '');
+      } }, input, h('button', { type: 'submit', class: 'btn primary', disabled: homeEdit }, icon('plus'), h('span', { text: 'Add' })));
+      return panel('Quick add', null, form,
+        h('div', { class: 'hp-row' },
+          h('button', { type: 'button', class: 'add-chip', text: '+ Folder', disabled: homeEdit, onclick: () => runAction('add-folder') }),
+          h('button', { type: 'button', class: 'add-chip', text: '+ Tag', disabled: homeEdit, onclick: () => runAction('add-tag') })));
+    }
+    case 'h-sort': {
+      const cur = currentSort();
+      return panel('Sort', null, h('div', { class: 'hp-row' }, ...SORTS.map((s) => h('button', {
+        type: 'button', class: 'add-chip' + (s.key === cur.key ? ' on' : ''), disabled: homeEdit,
+        onclick: () => { setSort(s); filterGrid(); },
+      }, s.label, s.key === cur.key ? icon('arrowUp', 'sort-dir' + (prefs.sort.dir === 'desc' ? ' desc' : '')) : null))));
+    }
+    case 'h-view': {
+      const seg = (key, opts, after) => h('div', { class: 'seg' }, ...opts.map(([v, label]) => h('button', {
+        type: 'button', class: prefs[key] === v ? 'on' : null, 'aria-pressed': String(prefs[key] === v), text: label, disabled: homeEdit,
+        onclick: () => { prefs[key] = v; savePrefs(); applyPrefs(); after?.(); filterGrid(); },
+      })));
+      return panel('View', null, seg('layout', [['grid', 'Grid'], ['gallery', 'Gallery'], ['list', 'List'], ['compact', 'Compact']]));
+    }
+    case 'h-theme': {
+      const cur = THEME_ORDER.includes(prefs.theme) ? prefs.theme : 'system';
+      return panel('Day / Night', null, h('div', { class: 'seg' }, ...THEME_ORDER.map((t) => h('button', {
+        type: 'button', class: cur === t ? 'on' : null, 'aria-pressed': String(cur === t), disabled: homeEdit,
+        onclick: () => { prefs.theme = t; savePrefs(); applyPrefs(); renderThemeBtn(); filterGrid(); },
+      }, h('span', { text: THEME_NAMES[t] })))));
+    }
     case 'rediscover': {
       // A handful of older crumbs, new ones each day.
       const day = Math.floor(Date.now() / 864e5);
@@ -1451,6 +1496,192 @@ function homeBlock(id, l) {
   }
   return h('div');
 }
+
+// ---------- header layout ----------
+// The header has three zones (left, center, right). While Home is being
+// edited, header items wobble too: drag them between zones, remove them,
+// or drag them into Home, where they become panels (and back again).
+
+const HEADER_ITEMS = { search: 'Search', add: 'Add', sort: 'Sort', view: 'View', theme: 'Day / Night', me: 'Profile' };
+const HEADER_DEFAULT = { left: [], center: ['search'], right: ['add', 'sort', 'view', 'me', 'theme'] };
+const ZONES = ['left', 'center', 'right'];
+// Header item -> its Home panel, and back.
+const HEADER_PANEL = { search: 'h-search', add: 'h-add', sort: 'h-sort', view: 'h-view', theme: 'h-theme' };
+const PANEL_HEADER = Object.fromEntries(Object.entries(HEADER_PANEL).map(([k, v]) => [v, k]));
+let searchFrom = 'header'; // which search box the words were typed in
+let hdrDragging = false;
+
+function headerLayout() {
+  const l = prefs.header && typeof prefs.header === 'object' ? prefs.header : null;
+  const seen = new Set();
+  const out = {};
+  for (const z of ZONES) {
+    const list = l ? (Array.isArray(l[z]) ? l[z] : []) : HEADER_DEFAULT[z];
+    out[z] = list.filter((x) => HEADER_ITEMS[x] && !seen.has(x) && seen.add(x));
+  }
+  if (!seen.has('me')) out.right.push('me'); // the profile menu (and Settings) is always reachable
+  return out;
+}
+function headerHas(id) { const l = headerLayout(); return ZONES.some((z) => l[z].includes(id)); }
+function withoutItem(l, id) { for (const z of ZONES) l[z] = l[z].filter((x) => x !== id); return l; }
+function saveLayouts(header, home) {
+  if (header) prefs.header = header;
+  if (home) prefs.home = home;
+  savePrefs();
+  layoutHeader();
+  filterGrid();
+}
+// Adds a header item back: search to the middle when it's free, the rest on the right.
+function addToHeader(id) {
+  const l = withoutItem(headerLayout(), id);
+  if (id === 'search' && !l.center.length) l.center.push(id);
+  else l.right.splice(Math.max(0, l.right.indexOf('me')), 0, id);
+  saveLayouts(l);
+}
+
+function layoutHeader() {
+  if (hdrDragging) return;
+  const l = headerLayout();
+  const top = $('#top');
+  top.classList.toggle('hedit', homeEdit);
+  const placed = new Set();
+  for (const z of ZONES) {
+    const zone = top.querySelector(`.hzone[data-zone="${z}"]`);
+    for (const id of l[z]) { zone.append(document.querySelector(`[data-hitem="${id}"]`)); placed.add(id); }
+  }
+  for (const id of Object.keys(HEADER_ITEMS)) if (!placed.has(id)) $('#h-parked').append(document.querySelector(`[data-hitem="${id}"]`));
+  // The undo button pops up right before the profile, wherever that is.
+  document.querySelector('[data-hitem="me"]').before($('#undo-dd'));
+  for (const el of document.querySelectorAll('[data-hitem]')) {
+    el.querySelector(':scope > .edit-x')?.remove();
+    el.classList.toggle('hitem-edit', homeEdit);
+    if (!homeEdit) continue;
+    el.title = el.dataset.hitem === 'me' ? 'Profile: drag to move (it stays in the header)' : `${HEADER_ITEMS[el.dataset.hitem]}: drag to move`;
+    if (el.dataset.hitem === 'me') continue;
+    el.append(h('button', { type: 'button', class: 'edit-x', title: 'Remove from the header', 'aria-label': 'Remove from the header', onclick: (e) => {
+      e.stopPropagation();
+      saveLayouts(withoutItem(headerLayout(), el.dataset.hitem));
+    } }, icon('close')));
+  }
+  if (!homeEdit) for (const el of document.querySelectorAll('[data-hitem][title]')) if (el.classList.contains('dd') || el.classList.contains('hwrap') || el.id === 'search') el.removeAttribute('title');
+  closeMenus();
+}
+
+// Where a drop at (x, y) lands in the header: a zone, and the item it goes next to.
+function headerDrop(x, y) {
+  const under = document.elementFromPoint(x, y);
+  if (!under || !under.closest('#top')) return null;
+  const item = under.closest('.hzone [data-hitem]');
+  if (item) {
+    const r = item.getBoundingClientRect();
+    return { zone: item.closest('.hzone').dataset.zone, ref: item.dataset.hitem, after: x > r.left + r.width / 2, el: item };
+  }
+  let zone = under.closest('.hzone');
+  if (!zone) {
+    // Anywhere else in the header: the nearest zone.
+    let best = Infinity;
+    for (const z of document.querySelectorAll('#top .hzone')) {
+      const r = z.getBoundingClientRect();
+      const d = Math.abs(x - (r.left + r.width / 2));
+      if (d < best) { best = d; zone = z; }
+    }
+  }
+  return zone ? { zone: zone.dataset.zone, ref: null, after: true, el: zone } : null;
+}
+function placeInHeader(l, id, hd) {
+  withoutItem(l, id);
+  const list = l[hd.zone];
+  const i = hd.ref ? list.indexOf(hd.ref) : -1;
+  if (i < 0) list.push(id); else list.splice(i + (hd.after ? 1 : 0), 0, id);
+  return l;
+}
+// Where a drop at (x, y) lands in Home (only while editing): next to a panel, or at the end.
+function homeDrop(x, y) {
+  const under = document.elementFromPoint(x, y);
+  const home = under?.closest('#home-top .home.editing');
+  if (!home) return null;
+  const p = under.closest('[data-kind="panel"]');
+  if (!p) return { ref: null, after: true, el: home };
+  const r = p.getBoundingClientRect();
+  const after = r.height < 120 ? x > r.left + r.width / 2 : y > r.top + r.height / 2;
+  return { ref: p.dataset.id, after, el: p };
+}
+function placeInHome(l, panel, hd) {
+  l.panels = l.panels.filter((p) => p !== panel);
+  const i = hd.ref ? l.panels.indexOf(hd.ref) : -1;
+  if (i < 0) l.panels.push(panel); else l.panels.splice(i + (hd.after ? 1 : 0), 0, panel);
+  return l;
+}
+function markDrop(hd) {
+  document.querySelectorAll('.drop-before, .drop-after, .drop-zone').forEach((x) => x.classList.remove('drop-before', 'drop-after', 'drop-zone'));
+  if (!hd) return;
+  if (hd.ref) hd.el.classList.add(hd.after ? 'drop-after' : 'drop-before');
+  else hd.el.classList.add('drop-zone');
+}
+
+// Press and drag with a ghost that follows the pointer. find(x, y) says where
+// it would land (and is marked); drop(landing) runs on release.
+function dragWithGhost(el, e, find, drop) {
+  const start = { x: e.clientX, y: e.clientY };
+  const r0 = el.getBoundingClientRect();
+  let ghost = null, spot = null;
+  const move = (ev) => {
+    if (!ghost) {
+      if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
+      ghost = el.cloneNode(true);
+      ghost.classList.add('drag-ghost', 'ghost-copy');
+      ghost.style.setProperty('width', r0.width + 'px');
+      ghost.style.setProperty('height', r0.height + 'px');
+      document.body.append(ghost);
+      el.classList.add('dragging');
+      hdrDragging = true;
+    }
+    ghost.style.setProperty('transform', `translate(${ev.clientX - start.x + r0.left}px, ${ev.clientY - start.y + r0.top}px)`);
+    ghost.hidden = true;
+    spot = find(ev.clientX, ev.clientY);
+    ghost.hidden = false;
+    markDrop(spot);
+    ev.preventDefault();
+  };
+  const up = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', up);
+    markDrop(null);
+    el.classList.remove('dragging');
+    ghost?.remove();
+    hdrDragging = false;
+    if (ghost && spot) drop(spot);
+  };
+  addEventListener('pointermove', move, { passive: false });
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+}
+
+// Header items: drag within the header, or into Home.
+$('#top').addEventListener('pointerdown', (e) => {
+  if (!homeEdit || e.button !== 0 || e.target.closest('.edit-x')) return;
+  const el = e.target.closest('.hzone [data-hitem]');
+  if (!el) return;
+  e.preventDefault();
+  const id = el.dataset.hitem;
+  dragWithGhost(el, e,
+    (x, y) => {
+      const hd = headerDrop(x, y);
+      if (hd) return { ...hd, where: 'header' };
+      const ho = id !== 'me' && homeDrop(x, y);
+      return ho ? { ...ho, where: 'home' } : null;
+    },
+    (spot) => {
+      if (spot.where === 'header') return saveLayouts(placeInHeader(headerLayout(), id, spot));
+      saveLayouts(withoutItem(headerLayout(), id), placeInHome(homeLayout(), HEADER_PANEL[id], spot));
+    });
+});
+// While editing, header items don't open, type or switch anything.
+$('#top').addEventListener('click', (e) => {
+  if (homeEdit && e.target.closest('.hzone [data-hitem]') && !e.target.closest('.edit-x')) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+layoutHeader();
 
 // ---------- trash ----------
 
@@ -4215,6 +4446,7 @@ $('#reset-settings').addEventListener('click', async () => {
   });
   if (!ok) return;
   try { ['crumbs.prefs', 'crumbs.tree', 'crumbs.bgimg'].forEach((k) => localStorage.removeItem(k)); } catch { /* storage blocked */ }
+  delete prefs.header;
   Object.assign(prefs, {
     theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
     newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders', sideW: 296,
@@ -4223,6 +4455,7 @@ $('#reset-settings').addEventListener('click', async () => {
   treeState.open.clear();
   treeState.uncatClosed = false;
   applyPrefs();
+  layoutHeader();
   try {
     if (dupMode()) {
       const u = await api('PUT', '/api/me', { dedupe: '' });
