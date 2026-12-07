@@ -5,11 +5,22 @@
 <h1 align="center">Crumbs</h1>
 
 <p align="center">
-  Your bookmarks as a wall of pictures, kept safe on your own Raspberry Pi 5.<br>
-  One small Docker container · encrypted database · <b>http :9099</b> and <b>https :9443</b>
+  Your bookmarks as a wall of pictures, kept safe on your own server.<br>
+  One small Docker container · encrypted database · runs great on a Raspberry Pi
 </p>
 
 <p align="center">
+  <a href="https://reapertakumi.github.io/Crumbs/"><b>▶ Try the live demo</b></a> ·
+  <a href="https://github.com/reapertakumi/Crumbs/releases/latest">Download</a> ·
+  <a href="https://chromewebstore.google.com/detail/crumbs/jaibbgbglgbajgpdafmfnfjebjomhobo">Chrome extension</a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/home.png" alt="Crumbs Home: stats, a chart of crumbs added each month, the newest crumbs and a grid of picture cards" width="900">
+</p>
+
+<p align="center">
+  <a href="#screenshots">Screenshots</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#browser-extension">Browser extension</a> ·
   <a href="#android-app">Android app</a> ·
@@ -18,6 +29,22 @@
   <a href="#how-to-find-crumbs-on-the-internet">The crumb story</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
+
+---
+
+## Screenshots
+
+| | |
+| --- | --- |
+| <img src="docs/screenshots/folder.png" alt="A folder of crumbs as picture cards"> | <img src="docs/screenshots/saved-text.png" alt="The saved text copy of a page, shown as formatted Markdown"> |
+| A folder of crumbs | Saved text copy, readable even if the site goes away |
+| <img src="docs/screenshots/light.png" alt="Crumbs in the light theme"> | <img src="docs/screenshots/settings.png" alt="Settings with tabs for Appearance, Behavior, Maintenance, Shortcuts and Reset"> |
+| Light theme | Settings |
+
+<p align="center"><img src="docs/screenshots/phone.png" alt="Crumbs Home on a phone" width="260"><br><sub>On a phone</sub></p>
+
+The [live demo](https://reapertakumi.github.io/Crumbs/) runs entirely in your browser: nothing is sent anywhere,
+and **Reset demo** brings back the sample crumbs. Admin, backups and import need a real install.
 
 ---
 
@@ -102,11 +129,11 @@ Your Crumbs in an app, plus **Share → Crumbs** from any app on your phone (Chr
 - **Trash** with Undo, emptied after 30 days.
 - **No duplicates** (optional): a link only once everywhere, or only once per folder.
 - **Broken link checker** that marks dead links with a **Broken** badge.
-- **Saved page copies.** When you save a crumb, the Pi keeps a readable text copy of the page. If the site dies,
+- **Saved page copies.** When you save a crumb, the server keeps the text of the page as Markdown (headings, lists, links). Turn it off in Settings, or save the text of older crumbs later. If the site dies,
   clicking the crumb opens the copy instead. Search also finds words inside the copies. Copies count toward the
   storage limit, and an admin can turn them off per user.
 - **Bulk edit:** select crumbs, then change their folder, add or remove tags and replace the description at once.
-- **Undo history:** the clock button in the header lists your last 10 actions (moves, tags, favorites, edits,
+- **Undo history:** in the profile menu, your last 10 actions (moves, tags, favorites, edits,
   trash, bulk edits), each with its own Undo.
 
 ### Bringing them in and out
@@ -117,7 +144,7 @@ Your Crumbs in an app, plus **Share → Crumbs** from any app on your phone (Chr
 - **Export** to the same formats.
 
 ### Your look
-- Black and white by default, with **light, dark or system** theme.
+- The **Midnight** palette by default, with **light, dark or system** theme and other palettes and accent colors.
 - Four **layouts**: Grid, Gallery, List and Compact. A **size slider** (or Ctrl + scroll) makes cards bigger or
   smaller.
 - **Backgrounds:** plain (in any color you pick), dots, grid, lines, checks or your own photo.
@@ -135,7 +162,11 @@ Your Crumbs in an app, plus **Share → Crumbs** from any app on your phone (Chr
 - **Encrypted database** (Adiantum). The key lives in `.env`, or you type it after each start.
   See [docs/encryption.md](docs/encryption.md).
 - **HTTP and HTTPS side by side**, with a self-made or your own certificate. See [docs/https.md](docs/https.md).
-- **Nightly encrypted backups** at 3:00 (the newest 7 are kept), plus **Back up now** and downloads in Admin.
+- **Nightly encrypted backups** at 3:00 (the newest 7 are kept), plus **Back up now**, downloads and deleting in Admin.
+- **Sign-ups closed by default:** the first visit creates the admin, then only the admin can open registration.
+  Logins and sign-ups are rate limited.
+- **Health check:** `GET /healthz`, used by the image's Docker `HEALTHCHECK`, so `docker ps` and Portainer show
+  *healthy*. Point an uptime monitor at it too.
 - **Light:** one Go binary and SQLite in a `scratch` container, capped at 128 MB of RAM. Thumbnails are made by
   your browser, stored on the Pi and cached by the browser for fast loading.
 
@@ -153,6 +184,7 @@ Your Crumbs in an app, plus **Share → Crumbs** from any app on your phone (Chr
 | [Configuration](docs/configuration.md) | `.env` settings, ports, memory limit |
 | [Troubleshooting](docs/troubleshooting.md) | Key not picked up, can't connect, pull denied, missing thumbnails |
 | [API](docs/api.md) | Every endpoint, for scripts and the browser extension |
+| [Security](SECURITY.md) | Reporting a problem privately, what Crumbs protects |
 
 ---
 
@@ -202,9 +234,12 @@ linkcheck.go     broken link checker
 backup.go        nightly backups
 profile.go       profile pictures
 meta.go          title, favicon and preview lookup, YouTube, image relay
+copies.go        saved text copies of pages, searching inside them
+markdown.go      page HTML to Markdown for the text copies
 web/             the front end (plain HTML, CSS and JS, embedded into the binary)
-docs/            the guides
-.github/         GitHub Actions: builds the Pi image
+demo/            the GitHub Pages demo: a pretend server in the browser
+docs/            the guides and screenshots
+.github/         GitHub Actions: tests, images, release binaries, the demo
 ```
 
 ---
