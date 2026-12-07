@@ -145,7 +145,7 @@ func (a *App) saveCopy(ctx context.Context, uid, id int64, rawURL string) error 
 		if m := reTitle.FindStringSubmatch(doc); m != nil {
 			title = oneLine(html.UnescapeString(m[1]))
 		}
-		text = readableText(doc)
+		text = pageMarkdown(doc, u)
 	}
 	text = clip(text, maxCopyText)
 	if strings.TrimSpace(text) == "" {

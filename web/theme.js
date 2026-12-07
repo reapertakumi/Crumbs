@@ -3,7 +3,8 @@ try {
   var p = JSON.parse(localStorage.getItem('crumbs.prefs') || '{}');
   var r = document.documentElement;
   if (p.theme === 'light' || p.theme === 'dark') r.dataset.theme = p.theme;
-  if (p.palette && p.palette !== 'mono') r.dataset.palette = p.palette;
+  var pal = p.palette || 'midnight';
+  if (pal !== 'mono') r.dataset.palette = pal;
   if (p.theme === 'dark' || (p.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) r.setAttribute('data-dark', '');
   if (p.accent) { r.style.setProperty('--accent', p.accent); r.style.setProperty('--accent-fg', p.accentFg || '#fff'); }
   if (p.folderTint !== false) r.setAttribute('data-ftint', '');

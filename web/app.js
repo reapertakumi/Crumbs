@@ -107,7 +107,7 @@ function writeStore(key, val) {
 
 const prefs = Object.assign(
   {
-    theme: 'system', palette: 'mono', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
+    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
     newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders',
     peek: false, peekDelay: 1500, startAt: 'all', lastView: null,
   },
@@ -550,6 +550,57 @@ const SHORTCUTS = {
   '?': { keys: '?', label: 'This list', run: () => showShortcuts() },
 };
 // ---- saved page copies ----
+// Shows saved Markdown safely: elements are built one by one, never as HTML.
+function mdInline(text) {
+  const out = [];
+  const re = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|`([^`]+)`/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m[1]) out.push(h('a', { href: m[2], target: '_blank', rel: 'noopener noreferrer', text: m[1] }));
+    else if (m[3]) out.push(h('strong', { text: m[3] }));
+    else if (m[4]) out.push(h('em', { text: m[4] }));
+    else out.push(h('code', { text: m[5] }));
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+function renderMarkdown(md) {
+  const lines = (md || '').split('\n');
+  const out = [];
+  const special = /^(#{1,6} |- |• |> |```)/;
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.startsWith('```')) {
+      const code = [];
+      for (i++; i < lines.length && !lines[i].startsWith('```'); i++) code.push(lines[i]);
+      i++;
+      out.push(h('pre', {}, h('code', { text: code.join('\n') })));
+      continue;
+    }
+    const hd = /^(#{1,6}) (.*)/.exec(line);
+    if (hd) { out.push(h('h' + Math.min(6, hd[1].length + 2), {}, ...mdInline(hd[2]))); i++; continue; }
+    if (/^(- |• )/.test(line)) {
+      const items = [];
+      for (; i < lines.length && /^(- |• )/.test(lines[i]); i++) items.push(h('li', {}, ...mdInline(lines[i].slice(2))));
+      out.push(h('ul', {}, ...items));
+      continue;
+    }
+    if (line.startsWith('> ')) {
+      const q = [];
+      for (; i < lines.length && lines[i].startsWith('> '); i++) q.push(lines[i].slice(2));
+      out.push(h('blockquote', {}, ...mdInline(q.join(' '))));
+      continue;
+    }
+    if (!line.trim()) { i++; continue; }
+    const para = [];
+    for (; i < lines.length && lines[i].trim() && !special.test(lines[i]); i++) para.push(lines[i]);
+    out.push(h('p', {}, ...mdInline(para.join(' '))));
+  }
+  return out;
+}
 async function openCopy(b) {
   try {
     const c = await api('GET', `/api/bookmarks/${b.id}/copy`);
@@ -557,9 +608,7 @@ async function openCopy(b) {
     $('#copy-meta').textContent = `Saved ${new Date(c.savedAt * 1000).toLocaleString()} · ${formatBytes(c.size)}` + (b.link === 2 ? ' · the site seems to be gone' : '');
     const open = $('#copy-open');
     open.href = b.url;
-    $('#copy-text').replaceChildren(...c.text.split(/\n{2,}/).map((p) => p.startsWith('## ')
-      ? h('h3', { text: p.slice(3) })
-      : h('p', { text: p })));
+    $('#copy-text').replaceChildren(...renderMarkdown(c.text));
     $('#copy-again').onclick = () => saveCopyNow(b, true);
     $('#copy-dlg').showModal();
     $('#copy-text').scrollTop = 0;
@@ -3458,13 +3507,6 @@ $('#io-fetch').addEventListener('click', async () => {
 
 // Keep a text copy of new crumbs, or not. Full pages and screenshots come
 // from the browser extension.
-function renderCopyModes() {
-  const v = (S.copySettings || {}).new || 'text';
-  for (const b of $('#copy-new').querySelectorAll('button')) {
-    b.classList.toggle('on', b.dataset.v === v);
-    b.setAttribute('aria-pressed', String(b.dataset.v === v));
-  }
-}
 // Save text of every older crumb that has none, then show how far it got.
 let copyPoll = 0;
 async function showCopyStatus() {
@@ -3484,11 +3526,12 @@ $('#copy-all').addEventListener('click', async () => {
     showCopyStatus();
   } catch (err) { toast(err.message); }
 });
-$('#copy-new').addEventListener('click', async (e) => {
-  const b = e.target.closest('button[data-v]');
-  if (!b) return;
-  try { S.copySettings = await api('PUT', '/api/me/copies', { new: b.dataset.v }); renderCopyModes(); }
-  catch (err) { toast(err.message); }
+function renderCopyModes() {
+  $('#copy-new-on').checked = ((S.copySettings || {}).new || 'text') !== 'none';
+}
+$('#copy-new-on').addEventListener('change', async (e) => {
+  try { S.copySettings = await api('PUT', '/api/me/copies', { new: e.target.checked ? 'text' : 'none' }); }
+  catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
 });
 
 $('#refresh-all').addEventListener('click', async () => {
@@ -4140,7 +4183,7 @@ $('#reset-settings').addEventListener('click', async () => {
   if (!ok) return;
   try { ['crumbs.prefs', 'crumbs.tree', 'crumbs.bgimg'].forEach((k) => localStorage.removeItem(k)); } catch { /* storage blocked */ }
   Object.assign(prefs, {
-    theme: 'system', palette: 'mono', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
+    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
     newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders', sideW: 296,
     fields: Object.fromEntries(FIELDS.map(([k, , on]) => [k, on])),
   });
