@@ -285,7 +285,7 @@
       const url = query.get('url') || '';
       const host = hostName(url);
       const name = host.split('.')[0].replace(/^./, (c) => c.toUpperCase());
-      return json({ name, title: name, description: '', thumb: '', icon: '' });
+      return json({ name, title: name, description: '', images: [], icons: [] });
     }
     if (p === '/api/linkcheck') {
       if (method === 'POST') { for (const b of live()) { b.link = b.link === 2 ? 2 : 1; b.linkChecked = now(); } save(); }
