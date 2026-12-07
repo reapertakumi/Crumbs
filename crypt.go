@@ -115,6 +115,9 @@ func (a *App) unlock(pass string) error {
 		a.backfillSizes()
 		go a.janitor()
 		go a.backupLoop()
+		if a.copies != nil {
+			go a.copyWorker()
+		}
 	})
 	log.Printf("database unlocked (%s)", a.dbPath())
 	return nil

@@ -19,7 +19,10 @@ extension can send that; a web page can't). `{id}` is a bookmark id.
 | `POST` | `/api/register` | Create an account (only while registration is open) |
 | `PUT` | `/api/me` | Change your display name and/or duplicate rule `{"displayName", "dedupe": ""\|"all"\|"folder"}` |
 | `POST` | `/api/dedupe` | `{"mode": "all"\|"folder"}` moves extra copies to the trash (`?dry=1` only counts them) |
-| `POST` | `/api/bookmarks/bulk` | `{"ids":[...], "action":"move\|trash\|restore\|delete\|addTag\|removeTag", "folderId", "tag"}` |
+| `POST` | `/api/bookmarks/bulk` | `{"ids":[...], "action":"move\|trash\|restore\|delete\|addTag\|removeTag\|pin\|unpin\|describe", "folderId", "tag", "description"}`; `describe` with `"descriptions": {"<id>": "text"}` sets each one separately |
+| `GET` `POST` `DELETE` | `/api/bookmarks/{id}/copy` | The saved copy of the page `{"title","text","savedAt","size"}` / save it again now / delete it |
+| `GET` | `/api/copies/search?q=words` | `{"ids":[...]}`: crumbs whose saved copy contains every word |
+| `PUT` | `/api/me/prefs` | Your look settings (a JSON object), returned as `"prefs"` by `GET /api/bookmarks` on every device |
 | `POST` | `/api/tags` | Rename a tag everywhere `{"from","to"}`, or remove it with an empty `"to"` |
 | `GET` `POST` | `/api/linkcheck` | Progress of / start the broken link check |
 | `GET` | `/api/export` | Your folders and bookmarks as JSON |
@@ -33,7 +36,7 @@ extension can send that; a web page can't). `{id}` is a bookmark id.
 | `GET` | `/api/fetch?url=` | Image relay used by the browser |
 | `GET` `POST` | `/api/users` | Admin: list / add users |
 | `DELETE` | `/api/users/{id}` | Admin: delete a user |
-| `PATCH` | `/api/users/{id}` | Admin: any of `displayName`, `username`, `avatar`, `isAdmin`, `blocked`, `storageLimit` (bytes, 0 = no limit) |
+| `PATCH` | `/api/users/{id}` | Admin: any of `displayName`, `username`, `avatar`, `isAdmin`, `blocked`, `storageLimit` (bytes, 0 = no limit), `pageCopies` (false deletes their copies) |
 | `GET` `POST` | `/api/users/{id}/export` · `/import` | Admin: export / import someone's bookmarks |
 | `PUT` | `/api/users/{id}/password` | Admin: reset a password |
 | `PUT` | `/api/settings` | Admin: `{"loginRequired": true\|false, "registration": true\|false}` |

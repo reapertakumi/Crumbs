@@ -1,5 +1,61 @@
 # Changelog
 
+## v1.2.0 – Home, saved page text, tabbed Settings and more devices
+
+**Update:** `docker compose pull && docker compose up -d`. Image: `ghcr.io/reapertakumi/crumbs:1.2.0` (also `:latest`).
+Your crumbs, folders and settings carry over; the database adds its new columns and the page text table by itself.
+
+### Home
+- **All crumbs is now Home:** stats and panels on top, your crumbs below. It's the start page (Settings → Behavior → Open Crumbs at).
+- **Edit Home with the pen:** press and drag stats and panels to move them, × to remove, and add more from the bar at the bottom.
+  You can move the crumbs block higher or lower, or remove it to show only panels. The layout follows your account.
+- Panels: Added lately (a chart of the last 12 months), Newest crumbs, Favorites, Top sites, Biggest folders, Top tags and
+  Rediscover (older crumbs, new ones each day). Up to 8 stats, centered: crumbs, folders, tags, favorites, saved text,
+  added this week or month, different sites, uncategorized, without tags, broken links, duplicates and trash.
+
+### Saved page text
+- When you add a crumb, the server keeps the **page's text as Markdown** (headings, lists, links, bold, quotes, code).
+- **Search finds words from inside the pages**, not just the name, link, note, folder or tags.
+- **Read the saved text** from a crumb's menu. A broken link that has saved text opens it instead of the dead site.
+- Settings → Maintenance: a switch for keeping text of new crumbs, and **Save text of older crumbs** for crumbs that don't have it yet.
+- Saved text counts toward storage limits. Admins can turn it off per user. Imports don't save text.
+
+### Settings
+- **Tabs on the left:** Appearance, Behavior, Maintenance, Shortcuts and Reset, with a marker that slides to the open tab.
+  On phones the tabs sit along the top.
+- **Settings follow your account:** look and behavior come with you to every browser. Card size, sidebar width and where
+  you were stay on each device.
+- **Keyboard shortcuts** live in Settings → Shortcuts (`?` opens it).
+- **Reduce motion** turns off sliding, fading and other animations.
+- New installs start with the **Midnight** colors and the sidebar open.
+
+### Selecting and editing
+- The selection bar fits on **one line**: Move / copy to…, Edit…, Refresh, Trash and Select all.
+- **Copy to a folder:** the folder picker has Move, Copy and Cancel. Copies keep their pictures, and copying can be undone.
+- **Edit many at once:** folder, add or remove tags, description, and **add or remove favorites**.
+- **Undo history:** your last 10 changes, from the profile menu. After a change, an undo button slides in next to your
+  profile for 30 seconds.
+- **Favorites** show a white outline star at the top right of the card.
+
+### More devices
+- Docker images for **64-bit Pis and PCs, 32-bit Pis (armv7, armv6), old 32-bit PCs and RISC-V**.
+- Releases also come with **plain programs** for Windows, macOS, Linux and FreeBSD.
+
+### Admin
+- **Delete a single backup** with the trash button next to it.
+
+### Also
+- Backgrounds: **Checks** replaces Paper, and **Plain** can have a color of its own (pen to pick, × to reset, no lag while picking).
+- An opened Uncategorized scrolls in its own space, so folders and tags stay reachable.
+- Messages say "server" instead of "Pi".
+- Builds use newer GitHub Actions (Node 20 is retired).
+
+### Fixes
+- A blank page after an update (code had landed in the wrong spot).
+- Selection bar buttons no longer get cut off.
+
+**Experimental:** app styles (Media, Bold, Editorial, Soft) are only in `ghcr.io/reapertakumi/crumbs:experimental`.
+
 ## v1.1.0 – colors, a new sidebar and a right-click menu
 
 **Update:** `docker compose pull && docker compose up -d`. Image: `ghcr.io/reapertakumi/crumbs:1.1.0` (also `:latest`).

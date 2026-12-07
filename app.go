@@ -17,6 +17,7 @@ type App struct {
 	db            *sql.DB
 	dataDir       string
 	links         *linkJobs
+	copies        *copyQueue // saved page copies, made in the background
 	imgDir        string
 	avatarDir     string
 	loginRequired atomic.Bool

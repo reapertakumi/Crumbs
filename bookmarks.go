@@ -31,10 +31,12 @@ type Bookmark struct {
 	LinkError   string   `json:"linkError,omitempty"`
 	LinkChecked int64    `json:"linkChecked,omitempty"`
 	Pinned      bool     `json:"pinned"` // a favorite: kept at the top
+	Copied      int64    `json:"copied,omitempty"` // when the page copy was saved (0 = none)
 }
 
 const bmCols = `id, folder_id, name, url, description, thumb_ver, icon_ver, created_at, updated_at, deleted_at,
-	tags, thumb_manual, link_status, link_error, link_checked, pinned`
+	tags, thumb_manual, link_status, link_error, link_checked, pinned,
+	COALESCE((SELECT c.saved_at FROM page_copies c WHERE c.bookmark_id = bookmarks.id), 0)`
 
 // Bookmarks in the trash are deleted for good after this long.
 const trashDays = 30
@@ -47,7 +49,7 @@ func scanBookmark(s scanner) (*Bookmark, error) {
 	var tv, iv, manual, pinned int64
 	var tags string
 	if err := s.Scan(&b.ID, &folder, &b.Name, &b.URL, &b.Description, &tv, &iv, &b.Created, &b.Updated, &b.Deleted,
-		&tags, &manual, &b.Link, &b.LinkError, &b.LinkChecked, &pinned); err != nil {
+		&tags, &manual, &b.Link, &b.LinkError, &b.LinkChecked, &pinned, &b.Copied); err != nil {
 		return nil, err
 	}
 	b.Tags = splitTags(tags)
@@ -191,11 +193,15 @@ func (a *App) handleListBookmarks(w http.ResponseWriter, r *http.Request, who *W
 		return
 	}
 	// Tags made with "Add tag" are listed even while no crumb has them.
-	var saved, colorsJSON, smartJSON string
-	var limit, request int64
+	var saved, colorsJSON, smartJSON, prefsJSON string
+	var limit, request, copiesOn int64
 	var answer string
-	a.db.QueryRow(`SELECT saved_tags, tag_colors, smart_folders, storage_limit, limit_request, limit_answer FROM users WHERE id = ?`, who.ID).
-		Scan(&saved, &colorsJSON, &smartJSON, &limit, &request, &answer)
+	a.db.QueryRow(`SELECT saved_tags, tag_colors, smart_folders, storage_limit, limit_request, limit_answer, prefs, page_copies FROM users WHERE id = ?`, who.ID).
+		Scan(&saved, &colorsJSON, &smartJSON, &limit, &request, &answer, &prefsJSON, &copiesOn)
+	var prefs json.RawMessage
+	if json.Valid([]byte(prefsJSON)) {
+		prefs = json.RawMessage(prefsJSON)
+	}
 	// Admins see how many users are waiting for more space.
 	var pending int64
 	if who.IsAdmin {
@@ -205,7 +211,7 @@ func (a *App) handleListBookmarks(w http.ResponseWriter, r *http.Request, who *W
 		"tags": splitTags(saved), "tagColors": tagColorMap(colorsJSON), "smart": smartList(smartJSON),
 		"storage": map[string]any{"used": a.storageUsed(who.ID), "limit": limit, "requested": request, "answer": answer,
 			"reserve": a.perCrumbReserve(who.ID)},
-		"limitRequests": pending})
+		"limitRequests": pending, "prefs": prefs, "pageCopies": copiesOn == 1, "copySettings": a.copySettings(who.ID)})
 }
 
 func (a *App) handleCreateBookmark(w http.ResponseWriter, r *http.Request, who *Who) {
@@ -239,6 +245,7 @@ func (a *App) handleCreateBookmark(w http.ResponseWriter, r *http.Request, who *
 		jsonErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	a.queueCopy(who.ID, id, in.URL)
 	writeJSON(w, http.StatusCreated, b)
 }
 
@@ -258,7 +265,9 @@ func (a *App) handleUpdateBookmark(w http.ResponseWriter, r *http.Request, who *
 	}
 	// Fields a client leaves out keep their saved value (e.g. an older
 	// browser extension that doesn't know about tags must not wipe them).
+	oldURL := ""
 	if old, err := a.getBookmark(who.ID, id); err == nil {
+		oldURL = old.URL
 		if _, ok := sent["tags"]; !ok {
 			in.Tags = old.Tags
 		}
@@ -288,12 +297,36 @@ func (a *App) handleUpdateBookmark(w http.ResponseWriter, r *http.Request, who *
 		jsonErr(w, http.StatusNotFound, "no such bookmark")
 		return
 	}
+	if in.URL != oldURL {
+		a.queueCopy(who.ID, id, in.URL) // a new link gets a new copy
+	}
 	b, err := a.getBookmark(who.ID, id)
 	if err != nil {
 		jsonErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, b)
+}
+
+// handleSavePrefs stores the user's look settings so every device signed in
+// to the account gets them. The browser decides what is in it.
+func (a *App) handleSavePrefs(w http.ResponseWriter, r *http.Request, who *Who) {
+	if who.Guest {
+		jsonErr(w, http.StatusForbidden, "sign in to keep settings in your account")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<10)
+	body, err := io.ReadAll(r.Body)
+	var obj map[string]json.RawMessage
+	if err != nil || json.Unmarshal(body, &obj) != nil {
+		jsonErr(w, http.StatusBadRequest, "settings must be a JSON object under 32 KB")
+		return
+	}
+	if _, err := a.db.Exec(`UPDATE users SET prefs = ? WHERE id = ?`, string(body), who.ID); err != nil {
+		jsonErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 // handleDeleteBookmark moves a bookmark to the trash. With ?forever=1, or

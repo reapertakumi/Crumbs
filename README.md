@@ -102,6 +102,12 @@ Your Crumbs in an app, plus **Share → Crumbs** from any app on your phone (Chr
 - **Trash** with Undo, emptied after 30 days.
 - **No duplicates** (optional): a link only once everywhere, or only once per folder.
 - **Broken link checker** that marks dead links with a **Broken** badge.
+- **Saved page copies.** When you save a crumb, the Pi keeps a readable text copy of the page. If the site dies,
+  clicking the crumb opens the copy instead. Search also finds words inside the copies. Copies count toward the
+  storage limit, and an admin can turn them off per user.
+- **Bulk edit:** select crumbs, then change their folder, add or remove tags and replace the description at once.
+- **Undo history:** the clock button in the header lists your last 10 actions (moves, tags, favorites, edits,
+  trash, bulk edits), each with its own Undo.
 
 ### Bringing them in and out
 - **Import** from any browser's bookmark file (.html), Chrome or Crumbs .json, .csv (Pocket, Raindrop, …),
@@ -116,6 +122,8 @@ Your Crumbs in an app, plus **Share → Crumbs** from any app on your phone (Chr
   smaller.
 - **Backgrounds:** plain (in any color you pick), dots, grid, lines, checks or your own photo.
 - **Profiles** with a display name and a picture: a letter, one of 29 icons, or your own photo.
+- **Settings follow your account:** style, theme, colors and layout are the same on every device you sign in on.
+  Card size and sidebar width stay per device.
 
 ### Accounts and admin
 - Usernames and passwords, stored as salted PBKDF2-SHA256 hashes. Every user has their own crumbs.

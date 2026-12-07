@@ -505,3 +505,137 @@ func TestPinAndUnpin(t *testing.T) {
 		}
 	}
 }
+
+// ---------- saved page copies ----------
+
+func TestPageCopySaveReadSearchAndStorage(t *testing.T) {
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, `<html><head><title>Best Lasagna</title><style>.x{}</style></head><body>
+			<nav>Home | About</nav><article><h1>Lasagna</h1><p>Layer the b&eacute;chamel twice.</p>
+			<ul><li>Pasta</li><li>Ragu</li></ul><script>alert(1)</script></article></body></html>`)
+	}))
+	defer page.Close()
+	ts := newTestServer(t)
+	admin, alice, aliceID := ts.setup()
+	b := alice.addBookmark("Lasagna", page.URL+"/recipe", nil)
+	before := alice.list().Storage.Used
+
+	if code := alice.do("GET", fmt.Sprintf("/api/bookmarks/%d/copy", b.ID), nil, nil); code != http.StatusNotFound {
+		t.Fatalf("copy before saving: want 404, got %d", code)
+	}
+	alice.must("POST", fmt.Sprintf("/api/bookmarks/%d/copy", b.ID), nil, nil)
+	var c struct {
+		Title, Text string
+		SavedAt     int64
+	}
+	alice.must("GET", fmt.Sprintf("/api/bookmarks/%d/copy", b.ID), nil, &c)
+	if c.Title != "Best Lasagna" || !strings.Contains(c.Text, "Layer the béchamel twice.") || !strings.Contains(c.Text, "• Ragu") {
+		t.Fatalf("copy: %+v", c)
+	}
+	if strings.Contains(c.Text, "alert") || strings.Contains(c.Text, "Home | About") {
+		t.Fatalf("scripts or menus kept: %q", c.Text)
+	}
+	l := alice.list()
+	if l.Bookmarks[0].Copied == 0 {
+		t.Fatal("list doesn't say the crumb has a copy")
+	}
+	if l.Storage.Used <= before {
+		t.Fatalf("copy not counted in storage: %d -> %d", before, l.Storage.Used)
+	}
+
+	// Search finds words that are only in the copy.
+	var hits struct{ IDs []int64 }
+	alice.must("GET", "/api/copies/search?q=b%C3%A9chamel+ragu", nil, &hits)
+	if len(hits.IDs) != 1 || hits.IDs[0] != b.ID {
+		t.Fatalf("search: %+v", hits)
+	}
+	alice.must("GET", "/api/copies/search?q=pizza", nil, &hits)
+	if len(hits.IDs) != 0 {
+		t.Fatalf("search for a missing word: %+v", hits)
+	}
+
+	// Other users can't read it.
+	if code := admin.do("GET", fmt.Sprintf("/api/bookmarks/%d/copy", b.ID), nil, nil); code != http.StatusNotFound {
+		t.Fatalf("someone else's copy: want 404, got %d", code)
+	}
+
+	// An admin turning copies off removes them and refuses new ones.
+	admin.must("PATCH", fmt.Sprintf("/api/users/%d", aliceID), map[string]any{"pageCopies": false}, nil)
+	if code := alice.do("GET", fmt.Sprintf("/api/bookmarks/%d/copy", b.ID), nil, nil); code != http.StatusNotFound {
+		t.Fatalf("copy after turning off: want 404, got %d", code)
+	}
+	if code := alice.do("POST", fmt.Sprintf("/api/bookmarks/%d/copy", b.ID), nil, nil); code != http.StatusForbidden {
+		t.Fatalf("saving while off: want 403, got %d", code)
+	}
+
+	// Deleting the crumb for good deletes its copy.
+	admin.must("PATCH", fmt.Sprintf("/api/users/%d", aliceID), map[string]any{"pageCopies": true}, nil)
+	alice.must("POST", fmt.Sprintf("/api/bookmarks/%d/copy", b.ID), nil, nil)
+	alice.must("DELETE", fmt.Sprintf("/api/bookmarks/%d?forever=1", b.ID), nil, nil)
+	var n int
+	ts.app.db.QueryRow(`SELECT COUNT(*) FROM page_copies`).Scan(&n)
+	if n != 0 {
+		t.Fatalf("copy left behind after delete: %d", n)
+	}
+}
+
+func TestPageCopyRespectsStorageLimit(t *testing.T) {
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		fmt.Fprint(w, strings.Repeat("words ", 20000)) // ~120 KB
+	}))
+	defer page.Close()
+	ts := newTestServer(t)
+	admin, alice, aliceID := ts.setup()
+	b := alice.addBookmark("Long", page.URL, nil)
+	admin.must("PATCH", fmt.Sprintf("/api/users/%d", aliceID), map[string]any{"storageLimit": 50 << 10}, nil)
+	if code := alice.do("POST", fmt.Sprintf("/api/bookmarks/%d/copy", b.ID), nil, nil); code != http.StatusInsufficientStorage {
+		t.Fatalf("copy over the limit: want 507, got %d", code)
+	}
+}
+
+// ---------- settings in the account ----------
+
+func TestPrefsFollowTheAccount(t *testing.T) {
+	ts := newTestServer(t)
+	_, alice, _ := ts.setup()
+	alice.must("PUT", "/api/me/prefs", map[string]any{"skin": "bold", "theme": "dark"}, nil)
+	other := ts.newClient("alice-phone")
+	other.must("POST", "/api/login", map[string]string{"username": "alice", "password": "alice-pass"}, nil)
+	var l struct {
+		Prefs map[string]any `json:"prefs"`
+	}
+	other.must("GET", "/api/bookmarks", nil, &l)
+	if l.Prefs["skin"] != "bold" || l.Prefs["theme"] != "dark" {
+		t.Fatalf("prefs on the second device: %+v", l.Prefs)
+	}
+	if code := alice.do("PUT", "/api/me/prefs", []int{1, 2}, nil); code != http.StatusBadRequest {
+		t.Fatalf("non-object prefs: want 400, got %d", code)
+	}
+}
+
+// ---------- bulk description (and its undo) ----------
+
+func TestBulkDescribeAndUndo(t *testing.T) {
+	ts := newTestServer(t)
+	_, alice, _ := ts.setup()
+	a := alice.addBookmark("A", "https://a.example/", nil)
+	b := alice.addBookmark("B", "https://b.example/", nil)
+	alice.must("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{a.ID, b.ID}, "action": "describe", "description": "  read later  "}, nil)
+	for _, x := range alice.list().Bookmarks {
+		if x.Description != "read later" {
+			t.Fatalf("describe: %+v", x)
+		}
+	}
+	// Undo puts back each crumb's own old text.
+	alice.must("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{a.ID, b.ID}, "action": "describe",
+		"descriptions": map[string]string{fmt.Sprint(a.ID): "first", fmt.Sprint(b.ID): ""}}, nil)
+	got := map[int64]string{}
+	for _, x := range alice.list().Bookmarks {
+		got[x.ID] = x.Description
+	}
+	if got[a.ID] != "first" || got[b.ID] != "" {
+		t.Fatalf("per-crumb describe: %+v", got)
+	}
+}

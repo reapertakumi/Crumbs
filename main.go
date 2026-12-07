@@ -29,7 +29,7 @@ func main() {
 	}
 
 	app := &App{dataDir: dataDir, imgDir: imgDir, avatarDir: avatarDir, limiter: newLimiter(),
-		links: &linkJobs{jobs: map[int64]*linkJob{}}}
+		links: &linkJobs{jobs: map[int64]*linkJob{}}, copies: newCopyQueue()}
 
 	static, err := fs.Sub(webFS, "web")
 	if err != nil {
@@ -106,6 +106,14 @@ func (a *App) routes(mux *http.ServeMux, static fs.FS) {
 	mux.HandleFunc("PUT /api/bookmarks/{id}", a.user(a.handleUpdateBookmark))
 	mux.HandleFunc("DELETE /api/bookmarks/{id}", a.user(a.handleDeleteBookmark))
 	mux.HandleFunc("POST /api/bookmarks/{id}/restore", a.user(a.handleRestoreBookmark))
+	mux.HandleFunc("GET /api/bookmarks/{id}/copy", a.user(a.handleGetCopy))
+	mux.HandleFunc("POST /api/bookmarks/{id}/copy", a.user(a.handleSaveCopy))
+	mux.HandleFunc("DELETE /api/bookmarks/{id}/copy", a.user(a.handleDeleteCopy))
+	mux.HandleFunc("GET /api/copies/search", a.user(a.handleSearchCopies))
+	mux.HandleFunc("POST /api/copies/all", a.user(a.handleCopyAll))
+	mux.HandleFunc("GET /api/copies/status", a.user(a.handleCopyStatus))
+	mux.HandleFunc("PUT /api/me/copies", a.user(a.handleSetCopyModes))
+	mux.HandleFunc("PUT /api/me/prefs", a.user(a.handleSavePrefs))
 	mux.HandleFunc("DELETE /api/trash", a.user(a.handleEmptyTrash))
 	mux.HandleFunc("POST /api/dedupe", a.user(a.handleDedupe))
 	mux.HandleFunc("POST /api/bookmarks/bulk", a.user(a.handleBulk))
@@ -152,6 +160,7 @@ func (a *App) routes(mux *http.ServeMux, static fs.FS) {
 	mux.HandleFunc("GET /api/backups", a.admin(a.handleListBackups))
 	mux.HandleFunc("POST /api/backups", a.admin(a.handleMakeBackup))
 	mux.HandleFunc("GET /api/backups/{name}", a.admin(a.handleDownloadBackup))
+	mux.HandleFunc("DELETE /api/backups/{name}", a.admin(a.handleDeleteBackup))
 }
 
 func envOr(key, def string) string {

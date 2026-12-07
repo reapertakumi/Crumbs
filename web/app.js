@@ -43,6 +43,11 @@ const UI_ICONS = {
   keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   smart: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M10.5 7.5v6M7.5 10.5h6"/>',
   link: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  history: '<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.7"/><path d="M4 4v4.7h4.7M12 8v4l3 2"/>',
+  home: '<path d="M3.5 11L12 4l8.5 7v9a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  book: '<path d="M5 4.5h5.5A2.5 2.5 0 0 1 13 7v13a2 2 0 0 0-2-2H5zM19 4.5h-3.5A2.5 2.5 0 0 0 13 7v13a2 2 0 0 1 2-2h4z"/>',
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
   alert: '<path d="M12 3.5L2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.1"/>',
   tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.4"/>',
@@ -102,12 +107,24 @@ function writeStore(key, val) {
 
 const prefs = Object.assign(
   {
-    theme: 'system', palette: 'mono', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
-    newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: false, sideTab: 'folders',
+    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', bg: 'plain', bgBW: true, bgStrength: 35,
+    newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders',
     peek: false, peekDelay: 1500, startAt: 'all', lastView: null,
   },
   readStore('crumbs.prefs', {}));
-const savePrefs = () => writeStore('crumbs.prefs', prefs);
+if (prefs.startAt === 'home') prefs.startAt = 'all'; // Home and All crumbs are one page now
+if (prefs.lastView === 'home' || prefs.lastView === 'later') prefs.lastView = null;
+// Look settings follow the account: saved here and, a moment later, on the Pi.
+// Card size, sidebar width and where you were stay on this device.
+const LOCAL_PREFS = new Set(['scale', 'size', 'sideW', 'sideOpen', 'lastView', 'recentFolders']);
+let prefsUpload = 0, prefsFromServer = false;
+const syncedPrefs = () => Object.fromEntries(Object.entries(prefs).filter(([k]) => !LOCAL_PREFS.has(k)));
+const savePrefs = () => {
+  writeStore('crumbs.prefs', prefs);
+  if (!prefsFromServer) return; // not before the account's own settings arrived
+  clearTimeout(prefsUpload);
+  prefsUpload = setTimeout(() => { if (S.me && !S.guest) api('PUT', '/api/me/prefs', syncedPrefs()).catch(() => {}); }, 800);
+};
 
 // What a card shows. Image, title, link, folder and tags by default.
 const FIELDS = [
@@ -165,7 +182,7 @@ function applyPrefs() {
   root.style.setProperty('--card-min', px + 'px');
   root.dataset.size = px < 210 ? 's' : px > 300 ? 'l' : 'm';
   root.dataset.layout = prefs.layout;
-  root.dataset.skin = prefs.skin || 'classic';
+  root.toggleAttribute('data-calm', !!prefs.reduceMotion);
   const img = prefs.bg === 'image' ? readBgImage() : '';
   root.dataset.bg = prefs.bg === 'image' && !img ? 'plain' : prefs.bg;
   root.toggleAttribute('data-bgbw', !!prefs.bgBW);
@@ -344,8 +361,8 @@ function showLock(s) {
         : 'Your bookmarks and logins are stored encrypted. Choose the key that unlocks them.')
     : 'Enter the database key to open Crumbs.';
   $('#lock-note').textContent = s.setup
-    ? 'At least 8 characters. Write it down: without the key nobody, not even you, can open your bookmarks or backups. To unlock automatically when the Pi starts, put it in .env as CRUMBS_DB_KEY.'
-    : 'Tip: put the key in .env as CRUMBS_DB_KEY and Crumbs unlocks itself whenever the Pi starts.';
+    ? 'At least 8 characters. Write it down: without the key nobody, not even you, can open your bookmarks or backups. To unlock automatically when the server starts, put it in .env as CRUMBS_DB_KEY.'
+    : 'Tip: put the key in .env as CRUMBS_DB_KEY and Crumbs unlocks itself whenever the server starts.';
   $('#lock-admin').hidden = !s.plain;
   $('#lock-confirm').hidden = !s.setup;
   field(f, 'confirm').required = !!s.setup;
@@ -531,15 +548,93 @@ const SHORTCUTS = {
   b: { keys: 'B', label: 'Show or hide the sidebar', run: () => $('#menu-btn').click() },
   '?': { keys: '?', label: 'This list', run: () => showShortcuts() },
 };
-function showShortcuts() {
+// ---- saved page copies ----
+// Shows saved Markdown safely: elements are built one by one, never as HTML.
+function mdInline(text) {
+  const out = [];
+  const re = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|`([^`]+)`/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m[1]) out.push(h('a', { href: m[2], target: '_blank', rel: 'noopener noreferrer', text: m[1] }));
+    else if (m[3]) out.push(h('strong', { text: m[3] }));
+    else if (m[4]) out.push(h('em', { text: m[4] }));
+    else out.push(h('code', { text: m[5] }));
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+function renderMarkdown(md) {
+  const lines = (md || '').split('\n');
+  const out = [];
+  const special = /^(#{1,6} |- |• |> |```)/;
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.startsWith('```')) {
+      const code = [];
+      for (i++; i < lines.length && !lines[i].startsWith('```'); i++) code.push(lines[i]);
+      i++;
+      out.push(h('pre', {}, h('code', { text: code.join('\n') })));
+      continue;
+    }
+    const hd = /^(#{1,6}) (.*)/.exec(line);
+    if (hd) { out.push(h('h' + Math.min(6, hd[1].length + 2), {}, ...mdInline(hd[2]))); i++; continue; }
+    if (/^(- |• )/.test(line)) {
+      const items = [];
+      for (; i < lines.length && /^(- |• )/.test(lines[i]); i++) items.push(h('li', {}, ...mdInline(lines[i].slice(2))));
+      out.push(h('ul', {}, ...items));
+      continue;
+    }
+    if (line.startsWith('> ')) {
+      const q = [];
+      for (; i < lines.length && lines[i].startsWith('> '); i++) q.push(lines[i].slice(2));
+      out.push(h('blockquote', {}, ...mdInline(q.join(' '))));
+      continue;
+    }
+    if (!line.trim()) { i++; continue; }
+    const para = [];
+    for (; i < lines.length && lines[i].trim() && !special.test(lines[i]); i++) para.push(lines[i]);
+    out.push(h('p', {}, ...mdInline(para.join(' '))));
+  }
+  return out;
+}
+async function openCopy(b) {
+  try {
+    const c = await api('GET', `/api/bookmarks/${b.id}/copy`);
+    $('#copy-title').textContent = c.title || b.name;
+    $('#copy-meta').textContent = `Saved ${new Date(c.savedAt * 1000).toLocaleString()} · ${formatBytes(c.size)}` + (b.link === 2 ? ' · the site seems to be gone' : '');
+    const open = $('#copy-open');
+    open.href = b.url;
+    $('#copy-text').replaceChildren(...renderMarkdown(c.text));
+    $('#copy-again').onclick = () => saveCopyNow(b, true);
+    $('#copy-dlg').showModal();
+    $('#copy-text').scrollTop = 0;
+  } catch (err) { toast(err.message); }
+}
+async function saveCopyNow(b, reopen = false) {
+  toast('Saving a copy of the page…');
+  try {
+    await api('POST', `/api/bookmarks/${b.id}/copy`);
+    await loadBookmarks();
+    toast('Copy saved', { label: 'Read', fn: () => openCopy(S.list.find((x) => x.id === b.id) || b) });
+    if (reopen) openCopy(S.list.find((x) => x.id === b.id) || b);
+  } catch (err) {
+    if (err.data && err.data.storageFull) askForSpace(err.data, 'this page copy');
+    else toast(err.message);
+  }
+}
+
+function renderShortcuts() {
   const rows = [
     ...Object.values(SHORTCUTS).map((s) => [s.keys, s.label]),
     ['Ctrl + A', 'Select every crumb shown'], ['Esc', 'Clear the selection, close a menu or window'],
     ['Ctrl + scroll', 'Make the cards bigger or smaller'], ['Right-click', 'Menu for a crumb'],
   ];
   $('#keys-list').replaceChildren(...rows.map(([k, l]) => h('div', { class: 'key-row' }, h('kbd', { text: k }), h('span', { text: l }))));
-  $('#keys-dlg').showModal();
 }
+function showShortcuts() { openSettings('shortcuts'); }
 
 function runAction(name) {
   switch (name) {
@@ -551,6 +646,7 @@ function runAction(name) {
     case 'profile': return openProfile();
     case 'settings': return openSettings();
     case 'shortcuts': return showShortcuts();
+    case 'undo': renderUndoMenu(); return $('#undo-dlg').showModal();
     case 'signout': return signOut();
     case 'signin': return showAuth('login', true);
     case 'io': return openIO(null);
@@ -633,12 +729,12 @@ function renderMe() {
       h('span', { class: 'muted small', text: S.guest ? `Using ${nameOf(S.me)}'s crumbs` : `@${S.me.username}${S.me.isAdmin ? ' · Admin' : ''}` })),
     meStorage());
   const items = S.guest
-    ? [item('settings', 'gear', 'Settings'), item('shortcuts', 'keyboard', 'Keyboard shortcuts'), h('hr'), item('signin', 'logout', 'Sign in')]
+    ? [item('undo', 'history', 'Undo history'), item('settings', 'gear', 'Settings'), h('hr'), item('signin', 'logout', 'Sign in')]
     : [S.me.isAdmin ? item('admin', 'shield', 'Admin') : null,
        item('profile', 'user', 'Profile'),
        item('io', 'swap', 'Import / export'),
+       item('undo', 'history', 'Undo history'),
        item('settings', 'gear', 'Settings'),
-       item('shortcuts', 'keyboard', 'Keyboard shortcuts'),
        h('hr'),
        item('signout', 'logout', 'Sign out')];
   $('#me-menu').replaceChildren(head, h('hr'), ...items.filter(Boolean));
@@ -715,7 +811,22 @@ function setSearchOpen(open) {
 }
 q.addEventListener('focus', () => setSearchOpen(true));
 q.addEventListener('blur', () => { if (!q.value || narrow()) setSearchOpen(false); });
-q.addEventListener('input', () => { S.q = q.value; filterGrid(); });
+q.addEventListener('input', () => { S.q = q.value; filterGrid(); searchCopiesSoon(); });
+// Words found only inside saved page copies (asked from the Pi, a moment after typing stops).
+let copyHits = new Set(), copyHitsFor = '', copyTimer = 0;
+function searchCopiesSoon() {
+  clearTimeout(copyTimer);
+  const words = S.q.toLowerCase().split(/\s+/).filter((t) => t && !t.startsWith('#')).join(' ');
+  if (words.length < 3) { if (copyHits.size) { copyHits = new Set(); copyHitsFor = ''; filterGrid(); } return; }
+  copyTimer = setTimeout(async () => {
+    try {
+      const r = await api('GET', '/api/copies/search?q=' + encodeURIComponent(words));
+      if (S.q.toLowerCase().split(/\s+/).filter((t) => t && !t.startsWith('#')).join(' ') !== words) return;
+      copyHits = new Set(r.ids || []); copyHitsFor = words;
+      filterGrid();
+    } catch { /* search still works on names and links */ }
+  }, 350);
+}
 q.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { q.value = ''; S.q = ''; filterGrid(); q.blur(); }
 });
@@ -857,6 +968,19 @@ async function loadBookmarks() {
   S.smart = data.smart || [];
   S.storage = data.storage || null;
   S.limitRequests = data.limitRequests || 0;
+  S.pageCopies = data.pageCopies !== false;
+  S.copySettings = data.copySettings || { new: 'text' };
+  if (!prefsFromServer) {
+    prefsFromServer = true;
+    if (data.prefs && typeof data.prefs === 'object' && !Array.isArray(data.prefs)) {
+      // The account has settings: they win over this browser's (except the per-device ones).
+      for (const [k, v] of Object.entries(data.prefs)) if (!LOCAL_PREFS.has(k)) prefs[k] = v;
+      writeStore('crumbs.prefs', prefs);
+      applyPrefs();
+    } else if (S.me && !S.guest) {
+      savePrefs(); // first time: this browser's settings become the account's
+    }
+  }
   showLimitAnswer();
   if (S.me) renderMe();
   if (typeof S.view === 'string' && S.view.startsWith('smart:') && !smartById(S.view)) S.view = null;
@@ -967,7 +1091,9 @@ function card(b) {
   if (fc) el.style.setProperty('--fc', fc);
   // While something is selected, clicking a card selects instead of opening it.
   el.querySelector('.card-link').addEventListener('click', (e) => {
-    if (S.sel.size) { e.preventDefault(); toggleSelect(b.id, e.shiftKey); }
+    if (S.sel.size) { e.preventDefault(); toggleSelect(b.id, e.shiftKey); return; }
+    // The site is gone but Crumbs kept a copy: show that instead.
+    if (b.link === 2 && b.copied && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); openCopy(b); }
   });
   bookmarkDrag(el, b);
   el.addEventListener('contextmenu', (e) => cardMenu(e, b));
@@ -1046,7 +1172,7 @@ function filterGrid() {
   const terms = S.q.toLowerCase().split(/\s+/).filter(Boolean);
   let shown = 0;
   for (const b of [...S.list, ...S.trash]) {
-    const ok = inView(b) && (!terms.length || matchesSearch(b, terms));
+    const ok = inView(b) && (!terms.length || matchesSearch(b, terms) || (copyHits.has(b.id) && terms.every((t) => !t.startsWith('#'))));
     cards.get(b.id).hidden = !ok;
     if (ok) shown++;
   }
@@ -1061,8 +1187,11 @@ function filterGrid() {
   $('#view-count').textContent = (S.q.trim()
     ? `${shown} result${shown === 1 ? '' : 's'} for “${S.q.trim()}”`
     : `${shown} crumb${shown === 1 ? '' : 's'}`) + (trash ? ` · deleted for good after ${S.trashDays} days` : '');
+  const crumbs = layoutHome();
+  $('#grid').hidden = !crumbs;
+  $('.view-head').hidden = !crumbs;
   const empty = $('#empty');
-  empty.hidden = shown > 0;
+  empty.hidden = shown > 0 || !crumbs;
   empty.textContent = trash ? (S.q.trim() ? 'Nothing in the trash matches that.' : 'The trash is empty.')
     : S.view === 'broken' ? 'No broken links. Nice.'
     : !S.list.length ? 'No crumbs yet. Hit “Add” and drop your first one.'
@@ -1079,12 +1208,250 @@ function selectView(v) {
 }
 $('#view-clear').addEventListener('click', () => selectView(null));
 
+// ---------- home ----------
+// All crumbs is Home: a row of stats and panels above (or below) the crumbs.
+// The pen makes everything wobble so you can remove, add and reorder pieces.
+
+const HOME_TILES = {
+  crumbs: { icon: 'all', label: 'crumbs', n: () => S.list.length },
+  folders: { icon: 'folder', label: 'folders', n: () => S.folders.length },
+  tags: { icon: 'tag', label: 'tags', n: () => allTags().length },
+  favorites: { icon: 'star', label: 'favorites', n: () => S.list.filter((b) => b.pinned).length },
+  copies: { icon: 'book', label: 'saved copies', n: () => S.list.filter((b) => b.copied).length },
+  month: { icon: 'history', label: 'added this month', n: () => addedSince(new Date(new Date().getFullYear(), new Date().getMonth(), 1)) },
+  week: { icon: 'history', label: 'added this week', n: () => addedSince(new Date(Date.now() - 7 * 864e5)) },
+  sites: { icon: 'link', label: 'different sites', n: () => new Set(S.list.map((b) => hostOf(b.url))).size },
+  uncategorized: { icon: 'inbox', label: 'uncategorized', n: () => S.list.filter((b) => !b.folderId || !S.fmap.has(b.folderId)).length, view: 0 },
+  untagged: { icon: 'tag', label: 'without tags', n: () => S.list.filter((b) => !(b.tags || []).length).length },
+  broken: { icon: 'alert', label: 'broken links', n: () => S.list.filter((b) => b.link === 2).length, view: 'broken' },
+  dupes: { icon: 'copy', label: 'duplicates', n: () => duplicateIds().size, view: 'dupes' },
+  trash: { icon: 'trash', label: 'in the trash', n: () => S.trash.length, view: 'trash' },
+};
+const HOME_PANELS = {
+  stats: 'Stats', crumbs: 'All crumbs', added: 'Added lately', newest: 'Newest crumbs', favorites: 'Favorites',
+  sites: 'Top sites', folders: 'Biggest folders', tags: 'Top tags', rediscover: 'Rediscover',
+};
+const HOME_DEFAULT = { tiles: ['crumbs', 'folders', 'tags', 'favorites', 'copies', 'trash'], panels: ['stats', 'added', 'newest', 'crumbs'] };
+let homeEdit = false;
+const HOME_MAX_TILES = 8;
+
+function homeLayout() {
+  const l = prefs.home || {};
+  const ok = (list, known, def) => (Array.isArray(list) ? list.filter((x, i) => known[x] && list.indexOf(x) === i) : def.slice());
+  return { tiles: ok(l.tiles, HOME_TILES, HOME_DEFAULT.tiles).slice(0, HOME_MAX_TILES), panels: ok(l.panels, HOME_PANELS, HOME_DEFAULT.panels) };
+}
+function saveHome(l) { prefs.home = l; savePrefs(); filterGrid(); }
+function addedSince(d) { const t = d.getTime() / 1000; return S.list.filter((b) => (b.created || 0) >= t).length; }
+
+// Shows or hides Home. Returns whether the crumbs grid shows too.
+function layoutHome() {
+  const on = S.view === null && !S.q.trim();
+  if (!on) homeEdit = false;
+  $('#home-top').hidden = !on;
+  $('#home-bottom').hidden = !on || homeEdit;
+  if (!on) return true;
+  const l = homeLayout();
+  const at = l.panels.indexOf('crumbs');
+  const hdr = h('div', { class: 'home-head' + (homeEdit ? ' edit-banner' : '') },
+    homeEdit ? h('strong', { text: 'Editing Home' }) : null,
+    homeEdit ? h('span', { class: 'small', text: 'Hold and drag to move, × to remove, add more at the bottom' }) : null,
+    h('span', { class: 'spacer' }),
+    homeEdit ? h('button', { type: 'button', class: 'btn small', text: 'Reset', onclick: () => saveHome({ tiles: HOME_DEFAULT.tiles.slice(), panels: HOME_DEFAULT.panels.slice() }) }) : null,
+    homeEdit
+      ? h('button', { type: 'button', class: 'btn small primary', text: 'Done', onclick: () => { homeEdit = false; filterGrid(); } })
+      : h('button', { type: 'button', class: 'icon-btn', title: 'Edit Home', 'aria-label': 'Edit Home', onclick: () => { homeEdit = true; filterGrid(); } }, icon('edit')));
+  const top = h('div', { class: 'home' + (homeEdit ? ' editing' : '') }, hdr);
+  if (homeEdit) {
+    placeBlocks(top, l.panels, l);
+    top.append(addBar(l));
+    $('#home-top').replaceChildren(top);
+    $('#home-bottom').replaceChildren();
+    return false;
+  }
+  placeBlocks(top, at < 0 ? l.panels : l.panels.slice(0, at), l);
+  const bottom = h('div', { class: 'home' });
+  if (at >= 0) placeBlocks(bottom, l.panels.slice(at + 1), l);
+  $('#home-top').replaceChildren(top);
+  $('#home-bottom').replaceChildren(bottom);
+  return at >= 0;
+}
+
+// Full-width blocks (stats, crumbs) stand alone; the others share rows.
+function placeBlocks(into, ids, l) {
+  let row = null;
+  for (const id of ids) {
+    const el = homeBlock(id, l);
+    if (id === 'stats' || id === 'crumbs') { row = null; into.append(el); continue; }
+    if (!row) { row = h('div', { class: 'panels' }); into.append(row); }
+    row.append(el);
+  }
+}
+
+function editable(el, kind, id, l) {
+  if (!homeEdit) return el;
+  const list = kind === 'tile' ? l.tiles : l.panels;
+  el.classList.add('wobble');
+  el.dataset.kind = kind;
+  el.dataset.id = id;
+  // Press and drag to move (mouse, pen or finger). A ghost follows the
+  // pointer; the piece under it shows where the dragged one will land.
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.edit-x')) return;
+    e.stopPropagation();
+    const start = { x: e.clientX, y: e.clientY };
+    let ghost = null, target = null, after = false;
+    const r0 = el.getBoundingClientRect();
+    const mark = (t, a) => {
+      document.querySelectorAll('.drop-before, .drop-after').forEach((x) => x.classList.remove('drop-before', 'drop-after'));
+      if (t) t.classList.add(a ? 'drop-after' : 'drop-before');
+    };
+    const move = (ev) => {
+      if (!ghost) {
+        if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
+        ghost = el.cloneNode(true);
+        ghost.classList.add('drag-ghost');
+        ghost.style.setProperty('width', r0.width + 'px');
+        ghost.style.setProperty('height', r0.height + 'px');
+        document.body.append(ghost);
+        el.classList.add('dragging');
+      }
+      ghost.style.setProperty('transform', `translate(${ev.clientX - start.x + r0.left}px, ${ev.clientY - start.y + r0.top}px)`);
+      ghost.hidden = true;
+      const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(`[data-kind="${kind}"]`);
+      ghost.hidden = false;
+      target = under && under !== el ? under : null;
+      if (target) {
+        const r = target.getBoundingClientRect();
+        after = kind === 'tile' || r.height < 120 ? ev.clientX > r.left + r.width / 2 : ev.clientY > r.top + r.height / 2;
+      }
+      mark(target, after);
+      ev.preventDefault();
+    };
+    const up = () => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
+      mark(null);
+      el.classList.remove('dragging');
+      ghost?.remove();
+      if (!ghost || !target) return;
+      const to = target.dataset.id;
+      list.splice(list.indexOf(id), 1);
+      list.splice(list.indexOf(to) + (after ? 1 : 0), 0, id);
+      saveHome(l);
+    };
+    addEventListener('pointermove', move, { passive: false });
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+  });
+  el.append(h('button', { type: 'button', class: 'edit-x', title: 'Remove', 'aria-label': 'Remove', onclick: (e) => {
+    e.stopPropagation(); list.splice(list.indexOf(id), 1); saveHome(l);
+  } }, icon('close')));
+  return el;
+}
+
+function addBar(l) {
+  const chip = (label, fn) => h('button', { type: 'button', class: 'add-chip', onclick: fn }, '+ ' + label);
+  const panels = Object.keys(HOME_PANELS).filter((p) => !l.panels.includes(p));
+  const tiles = Object.keys(HOME_TILES).filter((t) => !l.tiles.includes(t));
+  return h('div', { class: 'add-bar' },
+    panels.length ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a panel' }),
+      ...panels.map((p) => chip(HOME_PANELS[p], () => { l.panels.push(p); saveHome(l); }))) : null,
+    tiles.length && l.tiles.length >= HOME_MAX_TILES ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a stat' }),
+      h('span', { class: 'muted small', text: `Up to ${HOME_MAX_TILES} stats. Remove one to add another.` })) : null,
+    tiles.length && l.tiles.length < HOME_MAX_TILES ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a stat' }),
+      ...tiles.map((t) => chip(HOME_TILES[t].label, () => { l.tiles.push(t); if (!l.panels.includes('stats')) l.panels.unshift('stats'); saveHome(l); }))) : null);
+}
+
+function homeBlock(id, l) {
+  const link = (b) => h('a', { class: 'home-link', href: b.url, target: prefs.newTab ? '_blank' : null, rel: 'noopener' },
+    b.icon ? h('img', { src: b.icon, alt: '', loading: 'lazy' }) : h('span', { class: 'home-dot', text: firstLetter(b.name || hostOf(b.url)) }),
+    h('span', { class: 'home-name', text: b.name || b.url }),
+    h('span', { class: 'muted small', text: hostOf(b.url) }));
+  const row = (label, n, fn) => h('button', { type: 'button', class: 'site-row', onclick: fn },
+    h('span', { class: 'home-name', text: label }), h('span', { class: 'muted small', text: String(n) }));
+  const none = (t) => h('p', { class: 'muted small', text: t });
+  const panel = (title, more, ...kids) => editable(h('div', { class: 'panel' },
+    h('div', { class: 'panel-head' }, h('h3', { text: title }), homeEdit ? null : more), ...kids), 'panel', id, l);
+  const moreBtn = (label, view) => h('button', { type: 'button', class: 'linkish', text: label, onclick: () => selectView(view) });
+
+  switch (id) {
+    case 'stats': {
+      const tiles = l.tiles.map((t) => {
+        const d = HOME_TILES[t];
+        const el = h('button', {
+          type: 'button', class: 'stat' + (d.view === undefined ? ' still' : ''),
+          onclick: d.view === undefined || homeEdit ? null : () => selectView(d.view),
+        }, icon(d.icon), h('strong', { text: d.n().toLocaleString() }), h('span', { text: d.label }));
+        return editable(el, 'tile', t, l);
+      });
+      const el = h('div', { class: 'stats' }, ...(tiles.length ? tiles : [none('No stats. Add some below.')]));
+      return homeEdit ? editable(h('div', { class: 'stats-wrap' }, el), 'panel', id, l) : el;
+    }
+    case 'crumbs':
+      return editable(h('div', { class: 'panel crumbs-block' }, icon('all'),
+        h('div', {}, h('h3', { text: 'All crumbs' }), h('span', { class: 'muted small', text: `${S.list.length} crumbs show here` }))), 'panel', id, l);
+    case 'added': {
+      const now = new Date();
+      const months = [];
+      for (let i = 11; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        months.push({ key: d.getFullYear() * 12 + d.getMonth(), label: d.toLocaleString(undefined, { month: 'short' }), n: 0 });
+      }
+      const byKey = new Map(months.map((m) => [m.key, m]));
+      for (const b of S.list) {
+        const d = new Date((b.created || 0) * 1000);
+        const m = byKey.get(d.getFullYear() * 12 + d.getMonth());
+        if (m) m.n++;
+      }
+      const most = Math.max(1, ...months.map((m) => m.n));
+      const bars = h('div', { class: 'bars' }, ...months.map((m) => {
+        const bar = h('span', { class: 'bar' });
+        bar.style.setProperty('--h', Math.round((m.n / most) * 100) + '%');
+        return h('div', { class: 'bar-col', title: `${m.n} added` }, h('span', { class: 'bar-n', text: m.n ? String(m.n) : '' }), bar, h('span', { class: 'bar-l', text: m.label }));
+      }));
+      return panel('Added lately', h('span', { class: 'muted small', text: `${months[11].n} this month` }), bars);
+    }
+    case 'newest': {
+      const list = [...S.list].sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, 6);
+      return panel('Newest crumbs', null, ...(list.length ? list.map(link) : [none('No crumbs yet. Hit “Add” and drop your first one.')]));
+    }
+    case 'favorites': {
+      const list = S.list.filter((b) => b.pinned).slice(0, 6);
+      return panel('Favorites', null, ...(list.length ? list.map(link) : [none('Right-click a crumb and pick “Add to favorites”.')]));
+    }
+    case 'sites': {
+      const sites = new Map();
+      for (const b of S.list) { const s = hostOf(b.url); if (s) sites.set(s, (sites.get(s) || 0) + 1); }
+      const top = [...sites].sort((a, b) => b[1] - a[1]).slice(0, 6);
+      return panel('Top sites', null, ...(top.length ? top.map(([s, n]) => row(s, n, () => { $('#q').value = s; $('#q').dispatchEvent(new Event('input')); })) : [none('No sites yet.')]));
+    }
+    case 'folders': {
+      const top = S.folders.map((f) => [f, S.totals.get(f.id) || 0]).sort((a, b) => b[1] - a[1]).slice(0, 6);
+      return panel('Biggest folders', null, ...(top.length ? top.map(([f, n]) => row(f.name, n, () => selectView(f.id))) : [none('No folders yet.')]));
+    }
+    case 'tags': {
+      const top = allTags().filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 6);
+      return panel('Top tags', null, ...(top.length ? top.map(([t, n]) => row('#' + t, n, () => selectView('tag:' + t))) : [none('No tags yet.')]));
+    }
+    case 'rediscover': {
+      // A handful of older crumbs, new ones each day.
+      const day = Math.floor(Date.now() / 864e5);
+      const old = S.list.filter((b) => (b.created || 0) < Date.now() / 1000 - 30 * 86400);
+      const pick = old.map((b) => [b, ((b.id * 2654435761 + day * 40503) >>> 0) % 100003]).sort((a, b) => a[1] - b[1]).slice(0, 5).map(([b]) => b);
+      return panel('Rediscover', null, ...(pick.length ? pick.map(link) : [none('Crumbs older than a month show up here.')]));
+    }
+  }
+  return h('div');
+}
+
 // ---------- trash ----------
 
 async function trashBookmark(b) {
   await api('DELETE', `/api/bookmarks/${b.id}`);
   await loadBookmarks();
-  toast('Moved to the trash', { label: 'Undo', fn: () => restoreBookmark(b, true) });
+  const entry = recordUndo(`Moved “${b.name}” to the trash`, () => restoreBookmark(b, true));
+  toast('Moved to the trash', undoAction(entry));
 }
 
 async function restoreBookmark(b, quiet = false) {
@@ -1184,12 +1551,9 @@ function updateSelection() {
   $('#sel-actions').replaceChildren(...(trash
     ? [btn('Restore', () => bulk('restore'), 'restore'), btn('Delete forever', bulkDeleteForever, 'trash')]
     : [
-        btn('Move to…', bulkMove, 'folder'),
-        btn('Tag…', bulkTag, 'tag'),
-        S.view && String(S.view).startsWith('tag:') ? btn(`Remove #${S.view.slice(4)}`, () => bulk('removeTag', { tag: S.view.slice(4) })) : null,
+        btn('Move / copy to…', bulkMove, 'folder'),
+        btn('Edit…', openBulkEdit, 'edit'),
         refreshMenu(),
-        btn(pinLabel(), togglePinSelection, 'star'),
-        btn('Export', bulkExport, 'download'),
         btn('Trash', () => bulk('trash'), 'trash'),
       ]).filter(Boolean),
     btn(n === visibleIds().length ? 'Select none' : 'Select all', () => (n === visibleIds().length ? clearSelection() : selectAllVisible())));
@@ -1213,8 +1577,67 @@ const selectedAllPinned = () => S.sel.size > 0 && [...S.sel].every((id) => S.lis
 const pinLabel = () => (selectedAllPinned() ? 'Unfavorite' : 'Favorite');
 const togglePinSelection = () => bulk(selectedAllPinned() ? 'unpin' : 'pin');
 
-async function bulk(action, extra = {}, ids = [...S.sel]) {
-  if (action === 'move') rememberFolder(extra.folderId);
+// ---- undo history: the last 10 actions, each undoable once ----
+const undoLog = [];
+function recordUndo(label, fn) {
+  const entry = { label, at: Date.now(), fn, done: false };
+  undoLog.unshift(entry);
+  undoLog.length = Math.min(undoLog.length, 10);
+  renderUndoMenu();
+  flashUndo();
+  return entry;
+}
+// After a change the undo icon slides in (the profile moves left) and slides
+// away again after 30 seconds. Undo history in the profile menu has them all.
+let undoTimer = 0;
+function flashUndo() {
+  clearTimeout(undoTimer);
+  // Wait for the page to finish redrawing, so the slide isn't choppy.
+  requestAnimationFrame(() => setTimeout(() => $('#undo-dd').classList.add('show'), 60));
+  const hide = () => {
+    if ($('#undo-dd').classList.contains('open')) { undoTimer = setTimeout(hide, 2000); return; }
+    $('#undo-dd').classList.remove('show');
+  };
+  undoTimer = setTimeout(hide, 30000);
+}
+async function runUndo(entry) {
+  if (!entry || entry.done) return;
+  entry.done = true;
+  renderUndoMenu();
+  try { await entry.fn(); toast('Undone: ' + entry.label); }
+  catch (err) { entry.done = false; renderUndoMenu(); toast(err.message); }
+}
+const undoAction = (entry) => (entry ? { label: 'Undo', fn: () => runUndo(entry) } : null);
+function renderUndoMenu() {
+  const btn = $('#undo-btn'), menu = $('#undo-menu');
+  if (!btn || !menu) return;
+  const open = undoLog.filter((u) => !u.done).length;
+  btn.classList.toggle('has-undo', open > 0);
+  btn.title = open ? `Recent actions (${open} can be undone)` : 'Recent actions';
+  const ago = (t) => { const s = Math.round((Date.now() - t) / 1000); return s < 60 ? 'just now' : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
+  const rows = () => undoLog.map((u) => h('div', { class: 'undo-row' + (u.done ? ' done' : '') },
+    h('div', { class: 'undo-what' }, h('span', { text: u.label }), h('small', { class: 'muted', text: ago(u.at) })),
+    u.done ? h('span', { class: 'muted small', text: 'Undone' })
+      : h('button', { type: 'button', class: 'btn small', text: 'Undo', onclick: () => { closeMenus(); runUndo(u); } })));
+  menu.replaceChildren(h('div', { class: 'menu-cap', text: 'Recent actions' }), ...rows());
+  $('#undo-list').replaceChildren(...(undoLog.length ? rows() : [h('p', { class: 'muted small', text: 'Nothing to undo yet. Changes you make here show up in this list.' })]));
+}
+
+// Puts crumbs back exactly as they were (folder, tags, description, name, link).
+async function restoreSnapshot(snap) {
+  for (const s of snap) {
+    await api('PUT', `/api/bookmarks/${s.id}`, { name: s.name, url: s.url, description: s.description, folderId: s.folderId || null, tags: s.tags || [] });
+  }
+  await loadBookmarks();
+}
+const snapshotOf = (ids) => ids.map((id) => S.list.find((b) => b.id === id)).filter(Boolean)
+  .map((b) => ({ id: b.id, name: b.name, url: b.url, description: b.description, folderId: b.folderId || null, tags: [...(b.tags || [])] }));
+
+async function bulk(action, extra = {}, ids = [...S.sel], record = true) {
+  if (action === 'move' && record) rememberFolder(extra.folderId);
+  // What each crumb looked like before, so Undo can put it back.
+  const byId = new Map([...S.list, ...S.trash].map((b) => [b.id, b]));
+  const prior = ids.map((id) => byId.get(id)).filter(Boolean);
   // Remember where moved crumbs were, so Undo can put each one back.
   const before = action === 'move'
     ? new Map(ids.map((id) => [id, (S.list.find((b) => b.id === id) || {}).folderId || null])) : null;
@@ -1223,12 +1646,60 @@ async function bulk(action, extra = {}, ids = [...S.sel]) {
     clearSelection();
     await loadBookmarks();
     const n = r.changed;
-    const what = { move: 'Moved', trash: 'Moved to the trash:', restore: 'Restored', delete: 'Deleted', addTag: 'Tagged', removeTag: 'Untagged', pin: 'Added to favorites:', unpin: 'Removed from favorites:' }[action];
-    toast(`${what} ${n} crumb${n === 1 ? '' : 's'}` + (r.skipped ? ` (${r.skipped} skipped: already in that folder)` : ''),
-      action === 'trash' ? { label: 'Undo', fn: () => bulk('restore', {}, ids) }
-        : action === 'move' && n ? { label: 'Undo', fn: () => undoMove(before) } : null);
+    const what = { move: 'Moved', trash: 'Moved to the trash:', restore: 'Restored', delete: 'Deleted', addTag: 'Tagged', removeTag: 'Untagged', pin: 'Added to favorites:', unpin: 'Removed from favorites:', describe: 'New description on', copy: 'Copied' }[action];
+    const msg = `${what} ${n} crumb${n === 1 ? '' : 's'}` + (r.skipped && action === 'move' ? ` (${r.skipped} skipped: already in that folder)` : '');
+    const undoFn = action === 'copy'
+      ? async () => { if (r.ids?.length) await api('POST', '/api/bookmarks/bulk', { ids: r.ids, action: 'delete' }); await loadBookmarks(); }
+      : undoFor(action, extra, prior, before);
+    const entry = record && n && undoFn ? recordUndo(msg, undoFn) : null;
+    if (record) toast(msg, undoAction(entry));
   } catch (err) { toast(err.message); }
 }
+
+// ---- bulk edit: folder, tags and description of many crumbs at once ----
+function openBulkEdit() {
+  const ids = [...S.sel];
+  if (!ids.length) return;
+  const f = $('#bulk-form');
+  f.reset();
+  $('#bulk-title').textContent = `Edit ${ids.length} crumb${ids.length === 1 ? '' : 's'}`;
+  const sel = f.elements.folder;
+  sel.replaceChildren(h('option', { value: '', text: 'Keep each crumb’s folder' }), h('option', { value: '0', text: 'Uncategorized' }),
+    ...S.folders.map((x) => h('option', { value: String(x.id), text: folderPath(x.id) })));
+  f.elements.description.disabled = true;
+  showError('#bulk-error', '');
+  $('#bulk-dlg').showModal();
+}
+$('#bulk-form').elements.setDesc.addEventListener('change', (e) => {
+  const d = $('#bulk-form').elements.description;
+  d.disabled = !e.target.checked;
+  if (e.target.checked) d.focus();
+});
+$('#bulk-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.currentTarget, ids = [...S.sel];
+  const tagsOf = (v) => [...new Set(v.split(/[,\s]+/).map((t) => t.replace(/^#/, '').trim().toLowerCase()).filter(Boolean))];
+  const add = tagsOf(f.elements.addTags.value), remove = tagsOf(f.elements.removeTags.value);
+  const folder = f.elements.folder.value, setDesc = f.elements.setDesc.checked, fav = f.elements.fav.value;
+  if (!folder && !add.length && !remove.length && !setDesc && !fav) { showError('#bulk-error', 'Nothing to change yet.'); return; }
+  const snap = snapshotOf(ids);
+  const btn = $('#bulk-save');
+  busy(btn, true, 'Saving…');
+  try {
+    const call = (action, extra) => api('POST', '/api/bookmarks/bulk', { ids, action, ...extra });
+    if (folder) await call('move', { folderId: folder === '0' ? null : Number(folder) });
+    for (const tag of add) await call('addTag', { tag });
+    for (const tag of remove) await call('removeTag', { tag });
+    if (setDesc) await call('describe', { description: f.elements.description.value });
+    if (fav) await call(fav, {});
+    $('#bulk-dlg').close();
+    clearSelection();
+    await loadBookmarks();
+    const msg = `Edited ${ids.length} crumb${ids.length === 1 ? '' : 's'}`;
+    toast(msg, undoAction(recordUndo(msg, () => restoreSnapshot(snap))));
+  } catch (err) { showError('#bulk-error', err.message); }
+  finally { busy(btn, false); }
+});
 
 // ---- right-click menu on a card ----
 // Acts on the whole selection when the card is part of it, otherwise on that card alone.
@@ -1261,6 +1732,8 @@ function cardMenu(e, b) {
     item('tag', 'Add tag…', only(bulkTag)),
     item('restore', 'Refresh preview', only(bulkRefresh)),
     item('restore', 'Refresh title', only(() => bulkRefreshText('name'))),
+    many ? null : (b.copied ? item('book', 'Read saved copy', () => openCopy(b)) : null),
+    many || !S.pageCopies ? null : item('download', b.copied ? 'Save the page again' : 'Save a copy of the page', () => saveCopyNow(b)),
     many ? null : item('check', S.sel.has(b.id) ? 'Unselect' : 'Select', () => toggleSelect(b.id)),
     sep(),
     item('trash', 'Delete' + n, many ? () => bulk('trash') : () => trashBookmark(b), 'danger'),
@@ -1276,7 +1749,27 @@ function cardMenu(e, b) {
 addEventListener('scroll', () => document.querySelector('.ctx-dd')?.remove(), { passive: true });
 addEventListener('resize', () => document.querySelector('.ctx-dd')?.remove());
 
-async function undoMove(before) {
+// The opposite of a bulk action, for the crumbs it really changed.
+function undoFor(action, extra, prior, before) {
+  const ids = prior.map((b) => b.id);
+  const quiet = (act, ex, list) => (list.length ? api('POST', '/api/bookmarks/bulk', { ids: list, action: act, ...ex }) : null);
+  switch (action) {
+    case 'move': return () => undoMove(before, true);
+    case 'trash': return async () => { await quiet('restore', {}, ids); await loadBookmarks(); };
+    case 'restore': return async () => { await quiet('trash', {}, ids); await loadBookmarks(); };
+    case 'pin': return async () => { await quiet('unpin', {}, prior.filter((b) => !b.pinned).map((b) => b.id)); await loadBookmarks(); };
+    case 'unpin': return async () => { await quiet('pin', {}, prior.filter((b) => b.pinned).map((b) => b.id)); await loadBookmarks(); };
+    case 'addTag': return async () => { await quiet('removeTag', { tag: extra.tag }, prior.filter((b) => !(b.tags || []).includes(extra.tag)).map((b) => b.id)); await loadBookmarks(); };
+    case 'removeTag': return async () => { await quiet('addTag', { tag: extra.tag }, prior.filter((b) => (b.tags || []).includes(extra.tag)).map((b) => b.id)); await loadBookmarks(); };
+    case 'describe': return async () => {
+      await quiet('describe', { descriptions: Object.fromEntries(prior.map((b) => [String(b.id), b.description || ''])) }, ids);
+      await loadBookmarks();
+    };
+    default: return null; // deleting for good can't be undone
+  }
+}
+
+async function undoMove(before, quiet = false) {
   const groups = new Map();
   for (const [id, f] of before) {
     if (!groups.has(f)) groups.set(f, []);
@@ -1285,8 +1778,8 @@ async function undoMove(before) {
   try {
     for (const [f, ids] of groups) await api('POST', '/api/bookmarks/bulk', { ids, action: 'move', folderId: f });
     await loadBookmarks();
-    toast('Move undone');
-  } catch (err) { toast(err.message); }
+    if (!quiet) toast('Move undone');
+  } catch (err) { if (quiet) throw err; toast(err.message); }
 }
 
 // ---- smart folders: saved searches in the sidebar ----
@@ -1370,15 +1863,15 @@ async function bulkDeleteForever() {
 
 function bulkMove() {
   const d = $('#move-dlg');
-  $('#move-title').textContent = `Move ${S.sel.size} crumb${S.sel.size === 1 ? '' : 's'} to…`;
-  $('#move-text').textContent = 'Pick a folder.';
+  $('#move-title').textContent = `Move or copy ${S.sel.size} crumb${S.sel.size === 1 ? '' : 's'} to…`;
+  $('#move-text').textContent = 'Pick a folder. Copy keeps the crumbs where they are and adds them there too.';
   folderOptions($('#move-folder'), { selected: S.view > 0 ? S.view : null, rootLabel: 'Uncategorized' });
   d.returnValue = '';
   d.showModal();
   d.addEventListener('close', () => {
-    if (d.returnValue !== 'ok') return;
+    if (d.returnValue !== 'ok' && d.returnValue !== 'copy') return;
     const v = $('#move-folder').value;
-    bulk('move', { folderId: v ? Number(v) : null });
+    bulk(d.returnValue === 'copy' ? 'copy' : 'move', { folderId: v ? Number(v) : null });
   }, { once: true });
 }
 
@@ -1681,7 +2174,7 @@ function renderTree() {
 
   const top = (S.kids.get(0) || []).map((f) => folderNode(f, 0, tabsIn));
   const parts = [
-    simpleRow(null, 'all', 'All crumbs', S.list.length),
+    simpleRow(null, 'home', 'Home', S.list.length),
     uncategorizedNode(tabsIn.get(0) || []),
     ...smartRows(),
     trashRow,
@@ -2305,16 +2798,20 @@ form.addEventListener('submit', async (e) => {
       folderId: folder && folder !== '__new' ? Number(folder) : null,
       tags: takeTagEntry(),
     };
+    const snap = isNew ? null : snapshotOf([cur.id]);
     const b = isNew
       ? await api('POST', '/api/bookmarks', body)
       : await api('PUT', `/api/bookmarks/${cur.id}`, body);
+    const entry = isNew
+      ? recordUndo(`Saved “${b.name}”`, async () => { await api('DELETE', `/api/bookmarks/${b.id}`); await loadBookmarks(); })
+      : recordUndo(`Edited “${b.name}”`, () => restoreSnapshot(snap));
     if (cur.thumb instanceof Blob) await api('PUT', `/api/bookmarks/${b.id}/thumb${cur.manualThumb ? '?manual=1' : ''}`, cur.thumb);
     else if (cur.thumb === null && !isNew) await api('DELETE', `/api/bookmarks/${b.id}/thumb`);
     if (cur.icon instanceof Blob) await api('PUT', `/api/bookmarks/${b.id}/icon`, cur.icon);
     if (b.folderId) { treeState.open.add(b.folderId); saveTree(); }
     dlg.close();
     await loadBookmarks();
-    toast(isNew ? 'Crumb saved' : 'Changes saved');
+    toast(isNew ? 'Crumb saved' : 'Changes saved', undoAction(entry));
   } catch (err) {
     if (err.data && err.data.storageFull) { dlg.close(); askForSpace(err.data, 'this crumb'); }
     else showError('#edit-error', err.message);
@@ -3034,6 +3531,35 @@ $('#io-fetch').addEventListener('click', async () => {
   if (r && !$('#io-dlg').open) toast(r.msg);
 });
 
+// Keep a text copy of new crumbs, or not. Full pages and screenshots come
+// from the browser extension.
+// Save text of every older crumb that has none, then show how far it got.
+let copyPoll = 0;
+async function showCopyStatus() {
+  clearTimeout(copyPoll);
+  const el = $('#copy-all-status');
+  try {
+    const st = await api('GET', '/api/copies/status');
+    $('#copy-all-row').hidden = !st.on;
+    el.textContent = st.on ? `${st.copied} of ${st.total} crumbs have saved text` + (st.waiting ? ` · ${st.waiting} still waiting` : '') : '';
+    if (st.waiting && $('#settings').open) copyPoll = setTimeout(showCopyStatus, 3000);
+  } catch { el.textContent = ''; }
+}
+$('#copy-all').addEventListener('click', async () => {
+  try {
+    const r = await api('POST', '/api/copies/all');
+    toast(r.queued ? `Saving the text of ${r.queued} crumb${r.queued === 1 ? '' : 's'} in the background` : 'Every crumb already has saved text');
+    showCopyStatus();
+  } catch (err) { toast(err.message); }
+});
+function renderCopyModes() {
+  $('#copy-new-on').checked = ((S.copySettings || {}).new || 'text') !== 'none';
+}
+$('#copy-new-on').addEventListener('change', async (e) => {
+  try { S.copySettings = await api('PUT', '/api/me/copies', { new: e.target.checked ? 'text' : 'none' }); }
+  catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
+});
+
 $('#refresh-all').addEventListener('click', async () => {
   const keep = S.list.filter((b) => b.thumbManual).length;
   const ok = await ask({
@@ -3364,17 +3890,45 @@ function importText(text) {
 
 // ---------- settings (this browser) ----------
 
-function openSettings() {
+// Settings tabs: the white marker slides to the tab that's open.
+let setTab = 'appearance';
+function showSetTab(name, instant = false) {
+  setTab = name;
+  for (const b of document.querySelectorAll('.set-tabs [data-tab]')) {
+    const on = b.dataset.tab === name;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  }
+  for (const p of document.querySelectorAll('.set-pane')) p.hidden = p.dataset.pane !== name;
+  $('.set-panes').scrollTop = 0;
+  const tab = document.querySelector(`.set-tabs [data-tab="${name}"]`);
+  const m = $('.set-marker');
+  if (!tab || !m) return;
+  m.classList.toggle('instant', instant);
+  m.style.setProperty('--y', tab.offsetTop + 'px');
+  m.style.setProperty('--x', tab.offsetLeft + 'px');
+  m.style.setProperty('--h', tab.offsetHeight + 'px');
+  m.style.setProperty('--w', tab.offsetWidth + 'px');
+}
+for (const b of document.querySelectorAll('.set-tabs [data-tab]')) b.addEventListener('click', () => showSetTab(b.dataset.tab));
+addEventListener('resize', () => { if ($('#settings').open) showSetTab(setTab, true); });
+
+function openSettings(tab) {
+  if (typeof tab !== 'string') tab = '';
   renderSettings();
+  renderShortcuts();
   const own = S.list.filter((b) => b.thumbManual).length;
   if (!previewJob) $('#refresh-status').textContent = own ? `${own} thumbnail${own === 1 ? '' : 's'} you set yourself will be kept.` : '';
   api('GET', '/api/linkcheck').then(showLinkStatus).catch(() => {});
   $('#settings').showModal();
+  showSetTab(tab || setTab, true);
 }
 
-const SEGMENTS = [['#set-theme', 'theme'], ['#set-layout', 'layout'], ['#set-skin', 'skin'], ['#set-bg', 'bg'], ['#set-start', 'startAt']];
+const SEGMENTS = [['#set-theme', 'theme'], ['#set-layout', 'layout'], ['#set-bg', 'bg'], ['#set-start', 'startAt']];
 
 function renderSettings() {
+  renderCopyModes();
+  showCopyStatus();
   for (const [id, key] of SEGMENTS) {
     for (const b of $(id).querySelectorAll('button[data-v]')) {
       b.classList.toggle('on', b.dataset.v === prefs[key]);
@@ -3387,6 +3941,7 @@ function renderSettings() {
   $('#bg-color-reset').hidden = !prefs.bgColor;
   $('#bg-strength').value = String(prefs.bgStrength);
   $('#set-newtab').checked = prefs.newTab;
+  $('#set-motion').checked = !!prefs.reduceMotion;
   $('#set-peek').checked = !!prefs.peek;
   $('#peek-range').hidden = !prefs.peek;
   $('#set-peek-delay').value = String(prefs.peekDelay || 1500);
@@ -3635,6 +4190,7 @@ $('#peek-dlg').addEventListener('close', () => $('#peek-media').replaceChildren(
 $('#peek-edit').addEventListener('click', () => { const b = peekB; $('#peek-dlg').close(); openEditor(b); });
 $('#peek-open').addEventListener('click', () => $('#peek-dlg').close());
 
+$('#set-motion').addEventListener('change', (e) => { prefs.reduceMotion = e.target.checked; savePrefs(); applyPrefs(); });
 $('#set-newtab').addEventListener('change', (e) => {
   prefs.newTab = e.target.checked;
   savePrefs();
@@ -3653,8 +4209,8 @@ $('#reset-settings').addEventListener('click', async () => {
   if (!ok) return;
   try { ['crumbs.prefs', 'crumbs.tree', 'crumbs.bgimg'].forEach((k) => localStorage.removeItem(k)); } catch { /* storage blocked */ }
   Object.assign(prefs, {
-    theme: 'system', palette: 'mono', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
-    newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: false, sideTab: 'folders', sideW: 296,
+    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', bg: 'plain', bgBW: true, bgStrength: 35,
+    newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders', sideW: 296,
     fields: Object.fromEntries(FIELDS.map(([k, , on]) => [k, on])),
   });
   treeState.open.clear();
@@ -3718,7 +4274,7 @@ function editorChanged() {
   });
 }
 
-for (const id of ['#profile', '#admin', '#settings']) {
+for (const id of ['#profile', '#admin', '#settings', '#undo-dlg']) {
   const d = $(id);
   let downOnBackdrop = false;
   d.addEventListener('pointerdown', (e) => { downOnBackdrop = e.target === d; });
@@ -3793,15 +4349,23 @@ let adminUsers = [];
 // ---- backups (nightly at 3:00, newest 7 kept, in data/backups) ----
 
 function renderBackups(data) {
-  $('#backup-note').textContent = `Every night at ${data.hour}:00 Crumbs saves the database, thumbnails and photos to data/backups on the Pi and keeps the newest ${data.keep}.`;
+  $('#backup-note').textContent = `Every night at ${data.hour}:00 Crumbs saves the database, thumbnails and photos to data/backups on the server and keeps the newest ${data.keep}.`;
   $('#backup-list').replaceChildren(...(data.backups.length
     ? data.backups.map((b) => h('li', { class: 'user-row' },
         icon('box', 'backup-ico', FOLDER_ICONS),
         h('div', { class: 'who' },
           h('strong', { text: new Date(b.created * 1000).toLocaleString() }),
           h('div', { class: 'handle', text: `${b.name} · ${formatBytes(b.size)}` })),
-        h('a', { class: 'btn small', href: `/api/backups/${encodeURIComponent(b.name)}`, download: b.name }, icon('download'), 'Download')))
+        h('a', { class: 'btn small', href: `/api/backups/${encodeURIComponent(b.name)}`, download: b.name }, icon('download'), 'Download'),
+        h('button', { type: 'button', class: 'icon-btn small', title: 'Delete this backup', 'aria-label': 'Delete this backup', onclick: () => deleteBackup(b) }, icon('trash'))))
     : [h('li', { class: 'user-row muted small', text: 'No backups yet. The first one is made tonight, or press Back up now.' })]));
+}
+
+async function deleteBackup(b) {
+  const ok = await ask({ title: 'Delete this backup?', text: `${new Date(b.created * 1000).toLocaleString()} (${formatBytes(b.size)}) is deleted from the server for good. This can't be undone.`, ok: 'Delete' });
+  if (ok == null || ok === false) return;
+  try { renderBackups(await api('DELETE', `/api/backups/${encodeURIComponent(b.name)}`)); toast('Backup deleted'); }
+  catch (err) { toast(err.message); }
 }
 
 async function loadBackups() {
@@ -3889,6 +4453,7 @@ function openUserMenu(u, btn) {
     item('Change name', () => editUserName(u)),
     item('Change picture', () => pickUserPicture(u)),
     item('Storage limit…', () => setStorageLimit(u)),
+    item(u.pageCopies === false ? 'Turn page copies on' : 'Turn page copies off', () => togglePageCopies(u)),
     item('Reset password', () => resetPassword(u)),
     item('Import / export bookmarks', () => openIO(u)),
     me ? null : h('hr'),
@@ -3969,6 +4534,12 @@ async function setStorageLimit(u) {
   patchUser(u, { storageLimit: Math.round(n * 1048576) }, n ? `Limit set to ${formatBytes(Math.round(n * 1048576))}` : 'Limit removed');
 }
 
+async function togglePageCopies(u) {
+  const on = u.pageCopies === false;
+  if (!on && !(await ask({ title: `Turn page copies off for ${nameOf(u)}?`, text: 'Their saved page copies are deleted, which frees their space. New crumbs are saved without a copy.', ok: 'Turn off' }))) return;
+  patchUser(u, { pageCopies: on }, on ? 'Page copies turned on' : 'Page copies turned off');
+}
+
 async function toggleAdmin(u) {
   const ok = await ask(u.isAdmin
     ? { title: `Remove admin rights from ${nameOf(u)}?`, text: 'They keep their account and crumbs but lose the Admin menu.', ok: 'Remove admin' }
@@ -3986,7 +4557,7 @@ async function toggleBlock(u) {
 function updateLoginNote() {
   $('#login-note').textContent = S.loginRequired
     ? 'Everyone has to sign in with a username and password.'
-    : `Login is off: anyone who can reach this Pi sees and edits ${ownerName}'s crumbs without a password. Admin and Profile still need a sign-in.`;
+    : `Login is off: anyone who can reach this server sees and edits ${ownerName}'s crumbs without a password. Admin and Profile still need a sign-in.`;
 }
 
 function updateRegNote() {

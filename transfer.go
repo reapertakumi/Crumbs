@@ -253,6 +253,7 @@ func (a *App) importFor(w http.ResponseWriter, r *http.Request, uid int64) {
 		jsonErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	// Imports save no page copies.
 	if skipped == nil {
 		skipped = []skippedItem{}
 	}
