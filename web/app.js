@@ -362,8 +362,8 @@ function showLock(s) {
         : 'Your bookmarks and logins are stored encrypted. Choose the key that unlocks them.')
     : 'Enter the database key to open Crumbs.';
   $('#lock-note').textContent = s.setup
-    ? 'At least 8 characters. Write it down: without the key nobody, not even you, can open your bookmarks or backups. To unlock automatically when the Pi starts, put it in .env as CRUMBS_DB_KEY.'
-    : 'Tip: put the key in .env as CRUMBS_DB_KEY and Crumbs unlocks itself whenever the Pi starts.';
+    ? 'At least 8 characters. Write it down: without the key nobody, not even you, can open your bookmarks or backups. To unlock automatically when the server starts, put it in .env as CRUMBS_DB_KEY.'
+    : 'Tip: put the key in .env as CRUMBS_DB_KEY and Crumbs unlocks itself whenever the server starts.';
   $('#lock-admin').hidden = !s.plain;
   $('#lock-confirm').hidden = !s.setup;
   field(f, 'confirm').required = !!s.setup;
@@ -1255,7 +1255,7 @@ function layoutHome() {
   const at = l.panels.indexOf('crumbs');
   const hdr = h('div', { class: 'home-head' + (homeEdit ? ' edit-banner' : '') },
     homeEdit ? h('strong', { text: 'Editing Home' }) : null,
-    homeEdit ? h('span', { class: 'small', text: 'Drag or use ‹ › to move, × to remove, add more at the bottom' }) : null,
+    homeEdit ? h('span', { class: 'small', text: 'Hold and drag to move, × to remove, add more at the bottom' }) : null,
     h('span', { class: 'spacer' }),
     homeEdit ? h('button', { type: 'button', class: 'btn small', text: 'Reset', onclick: () => saveHome({ tiles: HOME_DEFAULT.tiles.slice(), panels: HOME_DEFAULT.panels.slice() }) }) : null,
     homeEdit
@@ -1291,36 +1291,63 @@ function placeBlocks(into, ids, l) {
 function editable(el, kind, id, l) {
   if (!homeEdit) return el;
   const list = kind === 'tile' ? l.tiles : l.panels;
-  const move = (to) => {
-    const i = list.indexOf(id);
-    list.splice(i, 1);
-    list.splice(Math.max(0, Math.min(list.length, to)), 0, id);
-    saveHome(l);
-  };
   el.classList.add('wobble');
-  el.draggable = true;
   el.dataset.kind = kind;
   el.dataset.id = id;
-  el.addEventListener('dragstart', (e) => { e.stopPropagation(); e.dataTransfer.setData('text/x-home', kind + ':' + id); el.classList.add('dragging'); });
-  el.addEventListener('dragend', () => el.classList.remove('dragging'));
-  el.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-home')) { e.preventDefault(); e.stopPropagation(); } });
-  el.addEventListener('drop', (e) => {
-    const [k, from] = (e.dataTransfer.getData('text/x-home') || '').split(':');
-    if (k !== kind || from === id) return;
-    e.preventDefault(); e.stopPropagation();
-    const r = el.getBoundingClientRect();
-    const after = kind === 'tile' || r.height < 120 ? e.clientX > r.left + r.width / 2 : e.clientY > r.top + r.height / 2;
-    list.splice(list.indexOf(from), 1);
-    list.splice(list.indexOf(id) + (after ? 1 : 0), 0, from);
-    saveHome(l);
+  // Press and drag to move (mouse, pen or finger). A ghost follows the
+  // pointer; the piece under it shows where the dragged one will land.
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.edit-x')) return;
+    e.stopPropagation();
+    const start = { x: e.clientX, y: e.clientY };
+    let ghost = null, target = null, after = false;
+    const r0 = el.getBoundingClientRect();
+    const mark = (t, a) => {
+      document.querySelectorAll('.drop-before, .drop-after').forEach((x) => x.classList.remove('drop-before', 'drop-after'));
+      if (t) t.classList.add(a ? 'drop-after' : 'drop-before');
+    };
+    const move = (ev) => {
+      if (!ghost) {
+        if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
+        ghost = el.cloneNode(true);
+        ghost.classList.add('drag-ghost');
+        ghost.style.setProperty('width', r0.width + 'px');
+        ghost.style.setProperty('height', r0.height + 'px');
+        document.body.append(ghost);
+        el.classList.add('dragging');
+      }
+      ghost.style.setProperty('transform', `translate(${ev.clientX - start.x + r0.left}px, ${ev.clientY - start.y + r0.top}px)`);
+      ghost.hidden = true;
+      const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(`[data-kind="${kind}"]`);
+      ghost.hidden = false;
+      target = under && under !== el ? under : null;
+      if (target) {
+        const r = target.getBoundingClientRect();
+        after = kind === 'tile' || r.height < 120 ? ev.clientX > r.left + r.width / 2 : ev.clientY > r.top + r.height / 2;
+      }
+      mark(target, after);
+      ev.preventDefault();
+    };
+    const up = () => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
+      mark(null);
+      el.classList.remove('dragging');
+      ghost?.remove();
+      if (!ghost || !target) return;
+      const to = target.dataset.id;
+      list.splice(list.indexOf(id), 1);
+      list.splice(list.indexOf(to) + (after ? 1 : 0), 0, id);
+      saveHome(l);
+    };
+    addEventListener('pointermove', move, { passive: false });
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
   });
-  const i = list.indexOf(id);
-  el.append(h('div', { class: 'edit-tools' },
-    h('button', { type: 'button', title: 'Move earlier', 'aria-label': 'Move earlier', text: '‹', disabled: i === 0 ? '' : null, onclick: (e) => { e.stopPropagation(); move(i - 1); } }),
-    h('button', { type: 'button', title: 'Move later', 'aria-label': 'Move later', text: '›', disabled: i === list.length - 1 ? '' : null, onclick: (e) => { e.stopPropagation(); move(i + 1); } })),
-    h('button', { type: 'button', class: 'edit-x', title: 'Remove', 'aria-label': 'Remove', onclick: (e) => {
-      e.stopPropagation(); list.splice(list.indexOf(id), 1); saveHome(l);
-    } }, icon('close')));
+  el.append(h('button', { type: 'button', class: 'edit-x', title: 'Remove', 'aria-label': 'Remove', onclick: (e) => {
+    e.stopPropagation(); list.splice(list.indexOf(id), 1); saveHome(l);
+  } }, icon('close')));
   return el;
 }
 
@@ -4323,7 +4350,7 @@ let adminUsers = [];
 // ---- backups (nightly at 3:00, newest 7 kept, in data/backups) ----
 
 function renderBackups(data) {
-  $('#backup-note').textContent = `Every night at ${data.hour}:00 Crumbs saves the database, thumbnails and photos to data/backups on the Pi and keeps the newest ${data.keep}.`;
+  $('#backup-note').textContent = `Every night at ${data.hour}:00 Crumbs saves the database, thumbnails and photos to data/backups on the server and keeps the newest ${data.keep}.`;
   $('#backup-list').replaceChildren(...(data.backups.length
     ? data.backups.map((b) => h('li', { class: 'user-row' },
         icon('box', 'backup-ico', FOLDER_ICONS),
@@ -4336,7 +4363,7 @@ function renderBackups(data) {
 }
 
 async function deleteBackup(b) {
-  const ok = await ask({ title: 'Delete this backup?', text: `${new Date(b.created * 1000).toLocaleString()} (${formatBytes(b.size)}) is deleted from the Pi for good. This can't be undone.`, ok: 'Delete' });
+  const ok = await ask({ title: 'Delete this backup?', text: `${new Date(b.created * 1000).toLocaleString()} (${formatBytes(b.size)}) is deleted from the server for good. This can't be undone.`, ok: 'Delete' });
   if (ok == null || ok === false) return;
   try { renderBackups(await api('DELETE', `/api/backups/${encodeURIComponent(b.name)}`)); toast('Backup deleted'); }
   catch (err) { toast(err.message); }
@@ -4531,7 +4558,7 @@ async function toggleBlock(u) {
 function updateLoginNote() {
   $('#login-note').textContent = S.loginRequired
     ? 'Everyone has to sign in with a username and password.'
-    : `Login is off: anyone who can reach this Pi sees and edits ${ownerName}'s crumbs without a password. Admin and Profile still need a sign-in.`;
+    : `Login is off: anyone who can reach this server sees and edits ${ownerName}'s crumbs without a password. Admin and Profile still need a sign-in.`;
 }
 
 function updateRegNote() {

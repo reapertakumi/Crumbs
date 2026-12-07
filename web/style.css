@@ -1161,3 +1161,14 @@ html[data-calm] *, html[data-calm] *::before, html[data-calm] *::after {
 .copy-text pre { margin: .8em 0; padding: 12px 14px; border-radius: 10px; background: var(--hover, rgba(127,127,127,.12)); overflow: auto; font-size: 13px; }
 .copy-text code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .92em; }
 .copy-text a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Home: room around panels; press-and-drag in edit mode */
+.home { padding-left: 10px; padding-right: 10px; }
+.wobble { touch-action: none; }
+.wobble.dragging { opacity: .3; }
+.drag-ghost { position: fixed; left: 0; top: 0; z-index: 200; margin: 0; pointer-events: none; opacity: .92;
+  box-shadow: 0 18px 40px rgba(0,0,0,.35); outline: 2px solid var(--accent); }
+.drop-before { box-shadow: -4px 0 0 0 var(--accent), 0 10px 24px rgba(0,0,0,.18); }
+.drop-after { box-shadow: 4px 0 0 0 var(--accent), 0 10px 24px rgba(0,0,0,.18); }
+.panel.drop-before, .crumbs-block.drop-before, .stats-wrap.drop-before { box-shadow: 0 -4px 0 0 var(--accent); }
+.panel.drop-after, .crumbs-block.drop-after, .stats-wrap.drop-after { box-shadow: 0 4px 0 0 var(--accent); }
