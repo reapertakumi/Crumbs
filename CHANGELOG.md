@@ -8,6 +8,12 @@
 - README with screenshots.
 - Saved text: numbered lists show as lists.
 - Home on phones: stats sit two per row.
+- **Edit the header with Home:** the pen now edits the header too. Drag Search, Add, Sort, View, Day / Night and
+  your profile between the left, middle and right, remove them with ×, and add them back from the bar at the bottom.
+- **Header items as Home panels:** drag one into Home (or add it from the bar) to get a big search box, a quick-add box
+  for links, sort buttons, layout buttons or a Day / Night switch. Drag it back up to return it to the header. You can
+  have the same item in both, like a search in the header and one in Home.
+- Sidebar: an opened Uncategorized lists all its crumbs; the sidebar scrolls as one.
 
 ## v1.2.0 – Home, saved page text, tabbed Settings and more devices
 

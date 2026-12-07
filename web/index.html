@@ -78,15 +78,18 @@
           </svg>
           <span>Crumbs</span>
         </a>
+        <div class="hzone" data-zone="left"></div>
       </div>
 
-      <div class="search" id="search">
+      <div class="top-center hzone" data-zone="center">
+      <div class="search" id="search" data-hitem="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input id="q" type="search" placeholder="Search crumbs..." autocomplete="off" aria-label="Search crumbs">
       </div>
+      </div>
 
-      <div class="top-right">
-        <div class="dd" id="add-dd">
+      <div class="top-right hzone" data-zone="right">
+        <div class="dd" id="add-dd" data-hitem="add">
           <button class="btn primary" type="button" data-dd aria-haspopup="menu" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="lbl">Add</span>
           </button>
@@ -102,14 +105,14 @@
           </div>
         </div>
 
-        <div class="dd" id="sort-dd">
+        <div class="dd" id="sort-dd" data-hitem="sort">
           <button class="btn" type="button" data-dd aria-haspopup="menu" aria-expanded="false" id="sort-btn">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg><span class="lbl">Sort</span>
           </button>
           <div class="menu right" role="menu" id="sort-menu"></div>
         </div>
 
-        <div class="dd" id="view-dd">
+        <div class="dd" id="view-dd" data-hitem="view">
           <button class="icon-btn" type="button" data-dd aria-haspopup="true" aria-expanded="false" id="view-btn" aria-label="View: layout, size and fields" title="View: layout, size and fields">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
           </button>
@@ -131,7 +134,7 @@
           </div>
         </div>
 
-        <div class="dd" id="me-dd">
+        <div class="dd" id="me-dd" data-hitem="me">
           <button class="me-btn" type="button" data-dd aria-haspopup="menu" aria-expanded="false">
             <span class="me-name" id="me-name"></span>
             <span class="avatar" id="me-avatar"></span>
@@ -144,8 +147,9 @@
           </button>
           <div class="menu right undo-menu" role="menu" id="undo-menu"></div>
         </div>
-        <button class="icon-btn" type="button" id="theme-btn" aria-label="Theme: System" title="Theme: System"></button>
+        <div class="hwrap" data-hitem="theme"><button class="icon-btn" type="button" id="theme-btn" aria-label="Theme: System" title="Theme: System"></button></div>
       </div>
+      <div id="h-parked" hidden></div>
     </header>
 
     <div class="scrim" id="scrim" hidden></div>
