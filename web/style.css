@@ -727,7 +727,8 @@ html[data-layout="compact"] .card-check { top: 50%; transform: translateY(-50%);
 @keyframes selbar-out { to { transform: translate(-50%, calc(100% + 40px)); } }
 @media (prefers-reduced-motion: reduce) { .selbar, .selbar.leaving { animation-duration: .01s; } }
 .sel-count { font-weight: 700; font-size: 14px; white-space: nowrap; }
-.sel-actions { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.sel-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
+@media (max-width: 700px) { .sel-actions { flex-wrap: wrap; } .selbar { border-radius: 22px; } }
 .sel-actions .btn { flex: none; }
 body.selecting .toast { bottom: 84px; }
 .drag-ghost { position: fixed; top: -100px; left: -100px; padding: 8px 14px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font-weight: 700; font-size: 14px; }
@@ -1146,3 +1147,8 @@ html:not([data-dark]) .set-marker { background: var(--fg); box-shadow: none; }
 .undo-list { display: grid; gap: 2px; margin-top: 10px; }
 .home.editing { padding: 12px 10px 20px; }
 
+
+/* Settings > Reduce motion */
+html[data-calm] *, html[data-calm] *::before, html[data-calm] *::after {
+  animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
+  transition-duration: .01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }

@@ -183,6 +183,7 @@ function applyPrefs() {
   root.dataset.size = px < 210 ? 's' : px > 300 ? 'l' : 'm';
   root.dataset.layout = prefs.layout;
   root.dataset.skin = prefs.skin || 'classic';
+  root.toggleAttribute('data-calm', !!prefs.reduceMotion);
   const img = prefs.bg === 'image' ? readBgImage() : '';
   root.dataset.bg = prefs.bg === 'image' && !img ? 'plain' : prefs.bg;
   root.toggleAttribute('data-bgbw', !!prefs.bgBW);
@@ -3871,6 +3872,7 @@ function renderSettings() {
   $('#bg-color-reset').hidden = !prefs.bgColor;
   $('#bg-strength').value = String(prefs.bgStrength);
   $('#set-newtab').checked = prefs.newTab;
+  $('#set-motion').checked = !!prefs.reduceMotion;
   $('#set-peek').checked = !!prefs.peek;
   $('#peek-range').hidden = !prefs.peek;
   $('#set-peek-delay').value = String(prefs.peekDelay || 1500);
@@ -4119,6 +4121,7 @@ $('#peek-dlg').addEventListener('close', () => $('#peek-media').replaceChildren(
 $('#peek-edit').addEventListener('click', () => { const b = peekB; $('#peek-dlg').close(); openEditor(b); });
 $('#peek-open').addEventListener('click', () => $('#peek-dlg').close());
 
+$('#set-motion').addEventListener('change', (e) => { prefs.reduceMotion = e.target.checked; savePrefs(); applyPrefs(); });
 $('#set-newtab').addEventListener('change', (e) => {
   prefs.newTab = e.target.checked;
   savePrefs();
