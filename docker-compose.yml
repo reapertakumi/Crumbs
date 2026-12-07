@@ -21,6 +21,13 @@ services:
       TLS_HOSTS: ${TLS_HOSTS:-}             # names/IPs for the self-signed certificate
       HTTP_REDIRECT: ${HTTP_REDIRECT:-0}    # 1 = send http:// visitors to https://
       HTTPS_PUBLIC_PORT: ${HTTPS_PUBLIC_PORT:-9443}
+    # Shows "healthy" in docker ps / Portainer; the image checks /healthz itself.
+    healthcheck:
+      test: ["CMD", "/crumbs", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     deploy:
       resources:
         limits:

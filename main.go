@@ -16,8 +16,13 @@ import (
 var webFS embed.FS
 
 func main() {
-	dataDir := envOr("DATA_DIR", defaultDataDir())
 	addr := envOr("ADDR", ":9099")
+	// "crumbs healthcheck" is used by Docker's HEALTHCHECK: the image has no
+	// curl or wget, so the binary checks itself.
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck(addr))
+	}
+	dataDir := envOr("DATA_DIR", defaultDataDir())
 	httpsAddr := envOr("HTTPS_ADDR", ":9443") // "off" turns HTTPS off
 
 	imgDir := filepath.Join(dataDir, "img")
@@ -91,6 +96,7 @@ func (a *App) routes(mux *http.ServeMux, static fs.FS) {
 	}))
 
 	// Session and accounts
+	mux.HandleFunc("GET /healthz", a.handleHealth)
 	mux.HandleFunc("GET /api/state", a.handleState)
 	mux.HandleFunc("POST /api/unlock", a.handleUnlock)
 	mux.HandleFunc("POST /api/setup", a.handleSetup)
@@ -161,6 +167,33 @@ func (a *App) routes(mux *http.ServeMux, static fs.FS) {
 	mux.HandleFunc("POST /api/backups", a.admin(a.handleMakeBackup))
 	mux.HandleFunc("GET /api/backups/{name}", a.admin(a.handleDownloadBackup))
 	mux.HandleFunc("DELETE /api/backups/{name}", a.admin(a.handleDeleteBackup))
+}
+
+// handleHealth answers 200 while the server runs, locked or not, so Docker
+// and uptime monitors can tell it is alive. It reveals nothing else.
+func (a *App) handleHealth(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "locked": !a.ready.Load()})
+}
+
+// healthcheck asks the local server for /healthz; 0 = healthy, 1 = not.
+func healthcheck(addr string) int {
+	host := addr
+	if strings.HasPrefix(host, ":") {
+		host = "127.0.0.1" + host
+	}
+	c := &http.Client{Timeout: 3 * time.Second}
+	resp, err := c.Get("http://" + host + "/healthz")
+	if err != nil {
+		log.Printf("healthcheck: %v", err)
+		return 1
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		log.Printf("healthcheck: status %d", resp.StatusCode)
+		return 1
+	}
+	return 0
 }
 
 func envOr(key, def string) string {
