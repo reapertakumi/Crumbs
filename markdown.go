@@ -24,7 +24,8 @@ var (
 	mdQuoteClose = regexp.MustCompile(`(?i)</blockquote\s*>`)
 	mdItem       = regexp.MustCompile(`(?i)<li\b[^>]*>`)
 	mdBr         = regexp.MustCompile(`(?i)<br\b[^>]*>`)
-	mdBlockEnd   = regexp.MustCompile(`(?i)</?(p|div|ul|ol|li|tr|table|section|article|header|figure|figcaption|dl|dd|dt)\b[^>]*>|<hr\b[^>]*>`)
+	mdItemEnd    = regexp.MustCompile(`(?i)</li\s*>`)
+	mdBlockEnd   = regexp.MustCompile(`(?i)</?(p|div|ul|ol|tr|table|section|article|header|figure|figcaption|dl|dd|dt)\b[^>]*>|<hr\b[^>]*>`)
 	mdKeep       = regexp.MustCompile(`\x00(\d+)\x00`)
 )
 
@@ -101,6 +102,7 @@ func pageMarkdown(doc string, base *url.URL) string {
 	})
 	s = mdQuoteOpen.ReplaceAllString(s, "\n\n\x01")
 	s = mdQuoteClose.ReplaceAllString(s, "\x02\n\n")
+	s = mdItemEnd.ReplaceAllString(s, " ")
 	s = mdItem.ReplaceAllString(s, "\n- ")
 	s = mdBr.ReplaceAllString(s, "\n")
 	s = mdBlockEnd.ReplaceAllString(s, "\n\n")

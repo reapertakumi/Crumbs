@@ -1234,7 +1234,7 @@ const HOME_PANELS = {
 };
 const HOME_DEFAULT = { tiles: ['crumbs', 'folders', 'tags', 'favorites', 'copies', 'trash'], panels: ['stats', 'added', 'newest', 'crumbs'] };
 let homeEdit = false;
-const HOME_MAX_TILES = 8;
+const HOME_MAX_TILES = 6;
 
 function homeLayout() {
   const l = prefs.home || {};

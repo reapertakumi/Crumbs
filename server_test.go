@@ -530,7 +530,7 @@ func TestPageCopySaveReadSearchAndStorage(t *testing.T) {
 		SavedAt     int64
 	}
 	alice.must("GET", fmt.Sprintf("/api/bookmarks/%d/copy", b.ID), nil, &c)
-	if c.Title != "Best Lasagna" || !strings.Contains(c.Text, "Layer the béchamel twice.") || !strings.Contains(c.Text, "• Ragu") {
+	if c.Title != "Best Lasagna" || !strings.Contains(c.Text, "Layer the béchamel twice.") || !strings.Contains(c.Text, "# Lasagna") || !strings.Contains(c.Text, "- Pasta\n- Ragu") {
 		t.Fatalf("copy: %+v", c)
 	}
 	if strings.Contains(c.Text, "alert") || strings.Contains(c.Text, "Home | About") {

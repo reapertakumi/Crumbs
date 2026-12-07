@@ -1172,3 +1172,5 @@ html[data-calm] *, html[data-calm] *::before, html[data-calm] *::after {
 .drop-after { box-shadow: 4px 0 0 0 var(--accent), 0 10px 24px rgba(0,0,0,.18); }
 .panel.drop-before, .crumbs-block.drop-before, .stats-wrap.drop-before { box-shadow: 0 -4px 0 0 var(--accent); }
 .panel.drop-after, .crumbs-block.drop-after, .stats-wrap.drop-after { box-shadow: 0 4px 0 0 var(--accent); }
+.set-divider { height: 1px; margin: 22px 0 14px; border: 0; background: var(--line); }
+.switch input, .switch input::after { transition: background .25s ease, transform .25s cubic-bezier(.2,.8,.2,1); }
