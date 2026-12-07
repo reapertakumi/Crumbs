@@ -24,4 +24,6 @@ ENV DATA_DIR=/data \
     HTTPS_ADDR=:9443
 EXPOSE 9099 9443
 VOLUME /data
+# The binary checks itself (no curl in a scratch image).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/crumbs", "healthcheck"]
 ENTRYPOINT ["/crumbs"]

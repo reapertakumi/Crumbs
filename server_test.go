@@ -639,3 +639,21 @@ func TestBulkDescribeAndUndo(t *testing.T) {
 		t.Fatalf("per-crumb describe: %+v", got)
 	}
 }
+
+func TestHealthz(t *testing.T) {
+	ts := newTestServer(t)
+	var out struct {
+		OK     bool `json:"ok"`
+		Locked bool `json:"locked"`
+	}
+	if code := ts.newClient("probe").do("GET", "/healthz", nil, &out); code != http.StatusOK || !out.OK || out.Locked {
+		t.Fatalf("healthz: code %d, %+v", code, out)
+	}
+	addr := strings.TrimPrefix(ts.srv.URL, "http://")
+	if healthcheck(addr) != 0 {
+		t.Fatal("healthcheck command reported unhealthy")
+	}
+	if healthcheck("127.0.0.1:1") != 1 {
+		t.Fatal("healthcheck should fail when nothing listens")
+	}
+}

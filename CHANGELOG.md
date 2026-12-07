@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Live demo** on GitHub Pages: the real app with sample crumbs, running entirely in your browser.
+- **Health check:** `GET /healthz` and a Docker `HEALTHCHECK`, so `docker ps` and Portainer show *healthy*.
+- **SECURITY.md:** how to report a security problem privately.
+- README with screenshots.
+- Saved text: numbered lists show as lists.
+- Home on phones: stats sit two per row.
+
 ## v1.2.0 – Home, saved page text, tabbed Settings and more devices
 
 **Update:** `docker compose pull && docker compose up -d`. Image: `ghcr.io/reapertakumi/crumbs:1.2.0` (also `:latest`).

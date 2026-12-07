@@ -568,7 +568,7 @@ function mdInline(text) {
 function renderMarkdown(md) {
   const lines = (md || '').split('\n');
   const out = [];
-  const special = /^(#{1,6} |- |• |> |```)/;
+  const special = /^(#{1,6} |- |• |> |```|\d{1,3}[.)] )/;
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
@@ -585,6 +585,12 @@ function renderMarkdown(md) {
       const items = [];
       for (; i < lines.length && /^(- |• )/.test(lines[i]); i++) items.push(h('li', {}, ...mdInline(lines[i].slice(2))));
       out.push(h('ul', {}, ...items));
+      continue;
+    }
+    if (/^\d{1,3}[.)] /.test(line)) {
+      const items = [];
+      for (; i < lines.length && /^\d{1,3}[.)] /.test(lines[i]); i++) items.push(h('li', {}, ...mdInline(lines[i].replace(/^\d{1,3}[.)] /, ''))));
+      out.push(h('ol', {}, ...items));
       continue;
     }
     if (line.startsWith('> ')) {
