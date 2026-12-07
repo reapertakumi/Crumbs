@@ -877,9 +877,11 @@ html[data-hide~="created"][data-hide~="updated"] .card .card-dates { display: no
 }
 
 /* Pinned top of the sidebar; the folder / tag list below scrolls on its own. */
-/* An opened Uncategorized scrolls inside its own part (at most half the
-   sidebar), so the folders and tags below stay reachable. */
-.tree.tree-top { flex: none; max-height: 50%; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 0; }
+/* Everything below Add scrolls as one: an opened Uncategorized shows all its
+   crumbs, and Trash, Broken links and Folders / Tags follow after it. */
+.side-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.side-scroll > .tree { flex: none; overflow: visible; }
+.tree.tree-top { padding-bottom: 0; }
 /* Drag handle on the sidebar's right edge. */
 .side-resize { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; cursor: col-resize; z-index: 2; }
 .side-resize::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background .15s; }
