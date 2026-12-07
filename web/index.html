@@ -582,6 +582,12 @@
           <div class="seg" id="copy-new"><button type="button" data-v="none">Off</button><button type="button" data-v="text">On</button></div>
           <p class="muted small">So you can still read it if the site goes away. Small, and counts toward your storage.</p>
         </div>
+        <div class="maint-row" id="copy-all-row">
+          <div><strong>Save text of older crumbs</strong>
+            <span class="muted small">Crumbs that don't have a text copy yet get one, so search finds words from their pages too. It runs slowly in the background, about one page a second.</span></div>
+          <button class="btn small" type="button" id="copy-all">Save text</button>
+        </div>
+        <p class="muted small maint-status" id="copy-all-status"></p>
           </div>
 
       </section>
@@ -796,9 +802,9 @@
       <p class="muted" id="move-text"></p>
       <select id="move-folder"></select>
       <div class="row rev">
+        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
         <button class="btn" value="copy">Copy</button>
         <button class="btn primary" value="ok">Move</button>
-        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
         <span class="spacer"></span>
       </div>
     </form>

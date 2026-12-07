@@ -3455,8 +3455,6 @@ $('#io-fetch').addEventListener('click', async () => {
   if (r && !$('#io-dlg').open) toast(r.msg);
 });
 
-// Save copies of every older crumb that has none, then show how far it got.
-let copyPoll = 0;
 // Keep a text copy of new crumbs, or not. Full pages and screenshots come
 // from the browser extension.
 function renderCopyModes() {
@@ -3466,6 +3464,25 @@ function renderCopyModes() {
     b.setAttribute('aria-pressed', String(b.dataset.v === v));
   }
 }
+// Save text of every older crumb that has none, then show how far it got.
+let copyPoll = 0;
+async function showCopyStatus() {
+  clearTimeout(copyPoll);
+  const el = $('#copy-all-status');
+  try {
+    const st = await api('GET', '/api/copies/status');
+    $('#copy-all-row').hidden = !st.on;
+    el.textContent = st.on ? `${st.copied} of ${st.total} crumbs have saved text` + (st.waiting ? ` · ${st.waiting} still waiting` : '') : '';
+    if (st.waiting && $('#settings').open) copyPoll = setTimeout(showCopyStatus, 3000);
+  } catch { el.textContent = ''; }
+}
+$('#copy-all').addEventListener('click', async () => {
+  try {
+    const r = await api('POST', '/api/copies/all');
+    toast(r.queued ? `Saving the text of ${r.queued} crumb${r.queued === 1 ? '' : 's'} in the background` : 'Every crumb already has saved text');
+    showCopyStatus();
+  } catch (err) { toast(err.message); }
+});
 $('#copy-new').addEventListener('click', async (e) => {
   const b = e.target.closest('button[data-v]');
   if (!b) return;
@@ -3841,6 +3858,7 @@ const SEGMENTS = [['#set-theme', 'theme'], ['#set-layout', 'layout'], ['#set-ski
 
 function renderSettings() {
   renderCopyModes();
+  showCopyStatus();
   for (const [id, key] of SEGMENTS) {
     for (const b of $(id).querySelectorAll('button[data-v]')) {
       b.classList.toggle('on', b.dataset.v === prefs[key]);
