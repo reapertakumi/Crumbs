@@ -206,6 +206,8 @@ label > input, label > textarea, label > select, label > .with-icon { margin-top
   transition: opacity .16s, transform .16s var(--ease), visibility 0s linear .16s;
 }
 .menu.right { left: auto; right: 0; transform-origin: top right; }
+/* In the left zone, right-aligned menus (profile, undo) open rightward so they stay on screen. */
+.hzone[data-zone="left"] .menu.right { left: 0; right: auto; transform-origin: top left; }
 .dd.open .menu { opacity: 1; visibility: visible; transform: none; transition: opacity .16s, transform .16s var(--ease); }
 .menu button {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px;
@@ -1147,11 +1149,13 @@ html:not([data-dark]) .set-marker { background: var(--fg); box-shadow: none; }
 
 /* Undo icon: slides in after a change (pushing the profile left), away after 30 s.
    The wrapper's width animates, so the profile glides; the icon fades and grows. */
+/* The undo button lives inside the profile item, so it always sits to its right. */
+#me-wrap { align-items: center; gap: 8px; }
 #undo-dd { width: 0; margin-left: -8px; transition: width .4s cubic-bezier(.2,.8,.2,1), margin-left .4s cubic-bezier(.2,.8,.2,1); }
 #undo-dd.show { width: 38px; margin-left: 0; }
 #undo-btn { opacity: 0; transform: scale(.5); pointer-events: none; transition: opacity .3s, transform .4s cubic-bezier(.2,.8,.2,1); }
 #undo-dd.show #undo-btn { opacity: 1; transform: none; pointer-events: auto; }
-@media (max-width: 760px) { #undo-dd { margin-left: -4px; } #undo-dd.show { margin-left: 0; } }
+@media (max-width: 760px) { #me-wrap { gap: 4px; } #undo-dd { margin-left: -4px; } #undo-dd.show { margin-left: 0; } }
 .undo-list { display: grid; gap: 2px; margin-top: 10px; }
 .home.editing { padding: 12px 10px 20px; }
 
