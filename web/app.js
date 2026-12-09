@@ -1550,8 +1550,6 @@ function layoutHeader() {
     for (const id of l[z]) { zone.append(document.querySelector(`[data-hitem="${id}"]`)); placed.add(id); }
   }
   for (const id of Object.keys(HEADER_ITEMS)) if (!placed.has(id)) $('#h-parked').append(document.querySelector(`[data-hitem="${id}"]`));
-  // The undo button pops up right before the profile, wherever that is.
-  document.querySelector('[data-hitem="me"]').before($('#undo-dd'));
   for (const el of document.querySelectorAll('[data-hitem]')) {
     el.querySelector(':scope > .edit-x')?.remove();
     el.classList.toggle('hitem-edit', homeEdit);
