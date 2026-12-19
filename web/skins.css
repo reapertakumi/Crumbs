@@ -265,7 +265,9 @@ html[data-skin="studio"] .sidebar { background: var(--soft); border-right: 1px s
 html[data-skin="studio"] .side-add > .btn { background: var(--fg); color: var(--bg); border-color: var(--fg); height: 36px; }
 html[data-skin="studio"] .side-add > .btn:hover, html[data-skin="studio"] .side-add.open > .btn { background: var(--fg); opacity: .88; }
 html[data-skin="studio"] .ti { min-height: 32px; font-size: 14px; border-radius: var(--r-sm); }
-html[data-skin="studio"] .ti.active { background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+html[data-skin="studio"] .ti.active { background: var(--bg); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); font-weight: 500; }
+html[data-skin="studio"] .ti.active .count, html[data-skin="studio"] .ti.active .muted { color: var(--muted); opacity: 1; }
+html[data-skin="studio"] .ti.active .acts { background: var(--bg); }
 html[data-skin="studio"] .ti.active .ico { color: var(--accent); }
 html[data-skin="studio"] .ti .count, html[data-skin="studio"] .side-tabs .count { font-family: var(--mono); font-size: 11px; }
 html[data-skin="studio"] .side-tabs button { font-weight: 500; }
@@ -279,17 +281,22 @@ html[data-skin="studio"] .panel-head h3 { font-weight: 500; }
 /* Home: stats are one ruled strip, panels lose their boxes */
 html[data-skin="studio"] .stats { justify-content: flex-start; gap: 0; padding: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 html[data-skin="studio"] .stats > .stat { flex: 1 1 140px; }
-html[data-skin="studio"] .stat { border: 0; border-radius: 0; background: none; padding: 16px 20px; }
+html[data-skin="studio"] .stat { display: flex; flex-direction: column-reverse; justify-content: flex-end; align-items: flex-start; text-align: left; gap: 4px; border: 0; border-radius: 0; background: none; padding: 16px 20px; }
+html[data-skin="studio"] .stat svg { display: none; }
 html[data-skin="studio"] .stat + .stat { border-left: 1px solid var(--line); }
 html[data-skin="studio"] .stat:not(.still):hover { background: var(--soft); }
 html[data-skin="studio"] .stat strong { font-family: var(--serif); font-size: 32px; font-weight: 500; font-variant-numeric: lining-nums tabular-nums; }
 html[data-skin="studio"] .panel { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 16px 0; background: none; }
 html[data-skin="studio"] .home-link .muted, html[data-skin="studio"] .bar-n, html[data-skin="studio"] .bar-l { font-family: var(--mono); font-size: 11px; }
-html[data-skin="studio"] .bar { border-radius: 2px; }
+html[data-skin="studio"] .bar { border-radius: 2px; background: color-mix(in srgb, var(--fg) 18%, transparent); opacity: 1; }
+html[data-skin="studio"] .bar-col:last-child .bar { background: var(--accent); }
+html[data-skin="studio"] .bar-n { opacity: 0; }
+html[data-skin="studio"] .bar-col:hover .bar-n, html[data-skin="studio"] .bar-col:last-child .bar-n { opacity: 1; }
+html[data-skin="studio"] .bar-col:last-child .bar-l { color: var(--fg); }
 /* Cards: a picture and a caption */
 html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .grid { gap: 32px 24px; padding: 20px 28px 64px; }
 html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .card,
-html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .card:hover { border: 0; box-shadow: none; background: none; overflow: visible; }
+html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .card:hover { border: 0; box-shadow: none; background: none; overflow: visible; transform: none; }
 html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .thumb { border: 1px solid var(--line); border-radius: var(--r); transition: border-color .15s; }
 html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .card:hover .thumb { border-color: var(--muted); }
 html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .card-body { padding: 12px 2px 0; }

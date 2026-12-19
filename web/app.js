@@ -1444,7 +1444,7 @@ function homeBlock(id, l) {
       return panel('Top tags', null, ...(top.length ? top.map(([t, n]) => row('#' + t, n, () => selectView('tag:' + t))) : [none('No tags yet.')]));
     }
     case 'h-search': {
-      const input = h('input', { type: 'search', class: 'hp-input', placeholder: 'Search', autocomplete: 'off',
+      const input = h('input', { type: 'search', class: 'hp-input', placeholder: 'Search crumbs...', autocomplete: 'off',
         'aria-label': 'Search crumbs', 'data-hpanel': 'search', disabled: homeEdit,
         oninput: (e) => { searchFrom = 'home'; S.q = e.target.value; q.value = S.q; filterGrid(); searchCopiesSoon(); },
         onkeydown: (e) => { if (e.key === 'Escape') { e.target.value = ''; S.q = ''; q.value = ''; filterGrid(); } } });
