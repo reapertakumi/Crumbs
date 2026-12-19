@@ -274,9 +274,9 @@ func okColor(c string) bool {
 	return true
 }
 
-func (a *App) saveTagColors(userID int64, m map[string]string) {
+func (a *App) saveTagColors(w http.ResponseWriter, userID int64, m map[string]string) bool {
 	b, _ := json.Marshal(m)
-	a.db.Exec(`UPDATE users SET tag_colors = ? WHERE id = ?`, string(b), userID)
+	return a.mustExec(w, `UPDATE users SET tag_colors = ? WHERE id = ?`, string(b), userID)
 }
 
 // handleTagEdit makes a new, empty tag ({"add"}, optional "color"), sets a
@@ -302,23 +302,26 @@ func (a *App) handleTagEdit(w http.ResponseWriter, r *http.Request, who *Who) {
 	a.db.QueryRow(`SELECT saved_tags, tag_colors FROM users WHERE id = ?`, who.ID).Scan(&saved, &colorsJSON)
 	savedTags := splitTags(saved)
 	colors := tagColorMap(colorsJSON)
-	setColor := func(tag string) {
+	// setColor returns false when it has already answered with an error.
+	setColor := func(tag string) bool {
 		if in.Color == nil || tag == "" {
-			return
+			return true
 		}
 		if *in.Color == "" {
 			delete(colors, tag)
 		} else {
 			if _, ok := colors[tag]; !ok && len(colors) >= 1000 {
-				return // a sane cap: nobody colors more than 1000 tags
+				return true // a sane cap: nobody colors more than 1000 tags
 			}
 			colors[tag] = strings.ToLower(*in.Color)
 		}
-		a.saveTagColors(who.ID, colors)
+		return a.saveTagColors(w, who.ID, colors)
 	}
 	if in.Add == "" && in.From == "" && in.Tag != "" {
 		tag := cleanTag(in.Tag)
-		setColor(tag)
+		if !setColor(tag) {
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]string{"tag": tag})
 		return
 	}
@@ -337,7 +340,9 @@ func (a *App) handleTagEdit(w http.ResponseWriter, r *http.Request, who *Who) {
 			jsonErr(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		setColor(add)
+		if !setColor(add) {
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]string{"tag": add})
 		return
 	}
@@ -365,6 +370,13 @@ func (a *App) handleTagEdit(w http.ResponseWriter, r *http.Request, who *Who) {
 		}
 	}
 	q.Close()
+	// One transaction: a tag is renamed everywhere, or nowhere.
+	tx, err := a.db.Begin()
+	if err != nil {
+		jsonErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer tx.Rollback()
 	for _, rw := range list {
 		var next []string
 		for _, t := range rw.tags {
@@ -375,7 +387,10 @@ func (a *App) handleTagEdit(w http.ResponseWriter, r *http.Request, who *Who) {
 				next = append(next, to)
 			}
 		}
-		a.db.Exec(`UPDATE bookmarks SET tags = ? WHERE id = ?`, joinTags(cleanTags(next)), rw.id)
+		if _, err := tx.Exec(`UPDATE bookmarks SET tags = ? WHERE id = ?`, joinTags(cleanTags(next)), rw.id); err != nil {
+			jsonErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 	}
 	// The saved (possibly empty) tags follow the rename or removal too.
 	var keep []string
@@ -387,14 +402,21 @@ func (a *App) handleTagEdit(w http.ResponseWriter, r *http.Request, who *Who) {
 			keep = append(keep, to)
 		}
 	}
-	a.db.Exec(`UPDATE users SET saved_tags = ? WHERE id = ?`, joinSavedTags(keep), who.ID)
 	// So does its color.
 	if c, ok := colors[from]; ok {
 		delete(colors, from)
 		if to != "" {
 			colors[to] = c
 		}
-		a.saveTagColors(who.ID, colors)
+	}
+	b, _ := json.Marshal(colors)
+	if _, err := tx.Exec(`UPDATE users SET saved_tags = ?, tag_colors = ? WHERE id = ?`, joinSavedTags(keep), string(b), who.ID); err != nil {
+		jsonErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		jsonErr(w, http.StatusInternalServerError, err.Error())
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]int{"changed": len(list)})
 }

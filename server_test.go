@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,6 +30,9 @@ type testServer struct {
 
 func newTestServer(t *testing.T) *testServer {
 	t.Helper()
+	// The test pages run on 127.0.0.1, which Crumbs refuses to fetch by default.
+	allowLocalFetch = true
+	t.Cleanup(func() { allowLocalFetch = false })
 	dir := t.TempDir()
 	app := &App{dataDir: dir, imgDir: filepath.Join(dir, "img"), avatarDir: filepath.Join(dir, "avatars"),
 		limiter: newLimiter(), links: &linkJobs{jobs: map[int64]*linkJob{}}}
@@ -519,6 +523,30 @@ func TestPinAndUnpin(t *testing.T) {
 			t.Fatalf("%s still pinned", x.Name)
 		}
 	}
+}
+
+func TestLocalAddressesAreNotFetched(t *testing.T) {
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<html><head><title>Router admin</title></head></html>`)
+	}))
+	defer page.Close()
+	ts := newTestServer(t)
+	_, alice, _ := ts.setup()
+	allowLocalFetch = false
+
+	var m Meta
+	alice.must("GET", "/api/meta?url="+url.QueryEscape(page.URL), nil, &m)
+	if m.Title != "" || !strings.Contains(m.Error, "local network") {
+		t.Fatalf("meta of a local page: want no title and a local-network error, got %+v", m)
+	}
+	if code := alice.do("GET", "/api/fetch?url="+url.QueryEscape(page.URL+"/a.png"), nil, nil); code != http.StatusBadGateway {
+		t.Fatalf("image relay to a local address: want 502, got %d", code)
+	}
+	if st, _ := checkLink(page.URL); st != linkUnknown {
+		t.Fatalf("link check of a local address: want not checked, got %d", st)
+	}
+	// Saving a bookmark to a local address still works; only fetching is refused.
+	alice.addBookmark("Router", page.URL, nil)
 }
 
 // ---------- saved page copies ----------

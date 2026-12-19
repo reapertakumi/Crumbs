@@ -151,6 +151,16 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
+// mustExec runs one write. When it fails it answers 500 and returns false,
+// so a handler never reports a change that wasn't saved.
+func (a *App) mustExec(w http.ResponseWriter, q string, args ...any) bool {
+	if _, err := a.db.Exec(q, args...); err != nil {
+		jsonErr(w, http.StatusInternalServerError, err.Error())
+		return false
+	}
+	return true
+}
+
 func jsonErr(w http.ResponseWriter, code int, msg string) {
 	writeJSON(w, code, map[string]string{"error": msg})
 }

@@ -69,7 +69,16 @@ func main() {
 				log.Fatal(s.ListenAndServeTLS("", ""))
 			}()
 			if os.Getenv("HTTP_REDIRECT") == "1" {
-				httpHandler = redirectToHTTPS(envOr("HTTPS_PUBLIC_PORT", strings.TrimPrefix(httpsAddr, ":")))
+				// /healthz stays on HTTP: Docker's health check can't follow
+				// a redirect to the self-signed certificate.
+				redirect := redirectToHTTPS(envOr("HTTPS_PUBLIC_PORT", strings.TrimPrefix(httpsAddr, ":")))
+				httpHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == "/healthz" {
+						handler.ServeHTTP(w, r)
+						return
+					}
+					redirect.ServeHTTP(w, r)
+				})
 			}
 		}
 	}
