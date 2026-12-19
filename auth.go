@@ -410,7 +410,11 @@ func (a *App) handlePassword(w http.ResponseWriter, r *http.Request, who *Who) {
 		jsonErr(w, http.StatusInternalServerError, "could not hash password")
 		return
 	}
-	a.db.Exec(`UPDATE users SET pass_hash = ? WHERE id = ?`, nh, who.ID)
+	// Only sign out the other devices once the new password is really saved.
+	if _, err := a.db.Exec(`UPDATE users SET pass_hash = ? WHERE id = ?`, nh, who.ID); err != nil {
+		jsonErr(w, http.StatusInternalServerError, "could not save the new password")
+		return
+	}
 	// Sign out every other device (and API token), keep this one.
 	keep := ""
 	if t, ok := bearerToken(r); ok {

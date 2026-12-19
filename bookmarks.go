@@ -342,7 +342,10 @@ func (a *App) handleDeleteBookmark(w http.ResponseWriter, r *http.Request, who *
 		return
 	}
 	if deleted == 0 && r.URL.Query().Get("forever") != "1" {
-		a.db.Exec(`UPDATE bookmarks SET deleted_at = ? WHERE id = ? AND user_id = ?`, time.Now().Unix(), id, who.ID)
+		if _, err := a.db.Exec(`UPDATE bookmarks SET deleted_at = ? WHERE id = ? AND user_id = ?`, time.Now().Unix(), id, who.ID); err != nil {
+			jsonErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]bool{"trashed": true})
 		return
 	}
@@ -393,11 +396,16 @@ func (a *App) purgeTrash(uid, before int64) int {
 		}
 	}
 	rows.Close()
+	n := 0
 	for _, id := range ids {
-		a.db.Exec(`DELETE FROM bookmarks WHERE id = ?`, id)
+		// A row that could not be deleted keeps its pictures.
+		if _, err := a.db.Exec(`DELETE FROM bookmarks WHERE id = ?`, id); err != nil {
+			continue
+		}
 		a.removeImages(id)
+		n++
 	}
-	return len(ids)
+	return n
 }
 
 func (a *App) handleEmptyTrash(w http.ResponseWriter, r *http.Request, who *Who) {

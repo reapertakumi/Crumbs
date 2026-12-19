@@ -404,6 +404,21 @@ func TestStorageLimitBlocksAndRequestFlow(t *testing.T) {
 	}
 }
 
+func TestBulkCopyRespectsStorageLimit(t *testing.T) {
+	ts := newTestServer(t)
+	admin, alice, aliceID := ts.setup()
+	b := alice.addBookmark("Long", "https://long.example/", nil)
+	alice.must("PUT", fmt.Sprintf("/api/bookmarks/%d", b.ID), map[string]any{"name": "Long", "url": "https://long.example/", "description": strings.Repeat("x", 2000)}, nil)
+	// Room for the one crumb, not for a second copy of its 2 KB note.
+	admin.must("PATCH", fmt.Sprintf("/api/users/%d", aliceID), map[string]any{"storageLimit": 3000}, nil)
+	if code := alice.do("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{b.ID}, "action": "copy"}, nil); code != http.StatusInsufficientStorage {
+		t.Fatalf("copy over the limit: want 507, got %d", code)
+	}
+	if n := len(alice.list().Bookmarks); n != 1 {
+		t.Fatalf("want 1 crumb after the refused copy, got %d", n)
+	}
+}
+
 func TestRaisingLimitByHandAnswersRequest(t *testing.T) {
 	ts := newTestServer(t)
 	admin, alice, aliceID := ts.setup()
