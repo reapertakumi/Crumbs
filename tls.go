@@ -30,7 +30,7 @@ func (a *App) tlsConfig() (*tls.Config, error) {
 	if certFile == "" || keyFile == "" {
 		dir := filepath.Join(a.dataDir, "tls")
 		certFile, keyFile = filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
-		if _, err := os.Stat(certFile); errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Stat(certFile); errors.Is(err, os.ErrNotExist) || expiresSoon(certFile) {
 			if err := os.MkdirAll(dir, 0o700); err != nil {
 				return nil, err
 			}
@@ -53,11 +53,12 @@ func selfSigned(certFile, keyFile string) error {
 		return err
 	}
 	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
+	// Apple devices refuse server certificates valid for more than 825 days.
 	tpl := x509.Certificate{
 		SerialNumber:          serial,
 		Subject:               pkix.Name{CommonName: "Crumbs", Organization: []string{"Crumbs"}},
 		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().AddDate(10, 0, 0),
+		NotAfter:              time.Now().Add(820 * 24 * time.Hour),
 		KeyUsage:              x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
@@ -89,6 +90,21 @@ func selfSigned(certFile, keyFile string) error {
 		return err
 	}
 	return os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600)
+}
+
+// expiresSoon reports a certificate file that ends within 30 days (or can't
+// be read), so the self-signed one is made again on the next start.
+func expiresSoon(certFile string) bool {
+	data, err := os.ReadFile(certFile)
+	if err != nil {
+		return true
+	}
+	block, _ := pem.Decode(data)
+	if block == nil {
+		return true
+	}
+	c, err := x509.ParseCertificate(block.Bytes)
+	return err != nil || time.Until(c.NotAfter) < 30*24*time.Hour
 }
 
 // redirectToHTTPS sends plain-HTTP visitors to the HTTPS port (HTTP_REDIRECT=1).

@@ -8,6 +8,7 @@ Settings go in a file called `.env` next to `docker-compose.yml` (start from `.e
 | `CRUMBS_DB_KEY` | *(empty)* | Database key. Empty = type it on the Unlock page after each start. See [encryption.md](encryption.md). |
 | `TLS_HOSTS` | *(empty)* | Names/IPs for the self-signed certificate, comma separated, e.g. `pi5.local,192.168.1.50` |
 | `HTTP_REDIRECT` | `0` | `1` sends `http://` visitors to `https://` |
+| `ALLOW_LOCAL_FETCH` | `0` | `1` lets Crumbs fetch previews, saved copies and link checks from addresses on its own network (`192.168.x.x`, `localhost` and so on). Off, so people with an account can't use Crumbs to look inside your network. Bookmarks to local addresses still save; they just get no preview |
 | `HTTPS_PUBLIC_PORT` | `9443` | The HTTPS port people use (for the redirect), if you changed it in `ports:` |
 
 These can be set in the `environment:` section of `docker-compose.yml` (they're rarely needed):

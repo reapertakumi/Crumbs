@@ -67,6 +67,9 @@ func (a *App) queueCopy(uid, id int64, url string) {
 func (a *App) copyWorker() {
 	for job := range a.copies.ch {
 		a.copies.add(-1)
+		if !a.copiesOn(job.uid) { // an admin turned copies off while this one waited
+			continue
+		}
 		if err := a.saveCopy(context.Background(), job.uid, job.id, job.url); err != nil && !errors.Is(err, errNoCopy) {
 			log.Printf("page copy of crumb %d: %v", job.id, err)
 		}
@@ -97,7 +100,9 @@ func (a *App) handleSetCopyModes(w http.ResponseWriter, r *http.Request, who *Wh
 		jsonErr(w, http.StatusBadRequest, "new must be text or none")
 		return
 	}
-	a.db.Exec(`UPDATE users SET copy_new = ? WHERE id = ?`, in.New, who.ID)
+	if !a.mustExec(w, `UPDATE users SET copy_new = ? WHERE id = ?`, in.New, who.ID) {
+		return
+	}
 	writeJSON(w, http.StatusOK, a.copySettings(who.ID))
 }
 
@@ -174,50 +179,9 @@ func (a *App) saveCopy(ctx context.Context, uid, id int64, rawURL string) error 
 var (
 	reDropBlocks = regexp.MustCompile(`(?is)<(script|style|noscript|svg|template|iframe|head|nav|footer|form|select|button)\b.*?</(script|style|noscript|svg|template|iframe|head|nav|footer|form|select|button)\s*>`)
 	reComment    = regexp.MustCompile(`(?s)<!--.*?-->`)
-	reBreak      = regexp.MustCompile(`(?i)<(br|/p|/div|/li|/h[1-6]|/tr|/section|/article|/blockquote|/pre|hr)\b[^>]*>`)
-	reHeading    = regexp.MustCompile(`(?i)<h[1-6]\b[^>]*>`)
-	reItem       = regexp.MustCompile(`(?i)<li\b[^>]*>`)
 	reAnyTag     = regexp.MustCompile(`(?s)<[^>]*>`)
 	reSpaces     = regexp.MustCompile(`[ \t\x{00a0}]+`)
 )
-
-// readableText turns a page into plain paragraphs: menus, scripts and
-// forms are dropped, headings and list items keep a small marker.
-func readableText(doc string) string {
-	// Prefer the main article when the page marks one.
-	low := strings.ToLower(doc)
-	for _, tag := range []string{"<article", "<main"} {
-		if i := strings.Index(low, tag); i >= 0 {
-			end := "</" + tag[1:] + ">"
-			if j := strings.LastIndex(low, end); j > i {
-				doc = doc[i : j+len(end)]
-				break
-			}
-		}
-	}
-	s := reComment.ReplaceAllString(doc, " ")
-	s = reDropBlocks.ReplaceAllString(s, " ")
-	s = reHeading.ReplaceAllString(s, "\n\n## ")
-	s = reItem.ReplaceAllString(s, "\n• ")
-	s = reBreak.ReplaceAllString(s, "\n")
-	s = reAnyTag.ReplaceAllString(s, " ")
-	s = html.UnescapeString(s)
-	var out []string
-	blank := false
-	for _, line := range strings.Split(s, "\n") {
-		line = strings.TrimSpace(reSpaces.ReplaceAllString(line, " "))
-		if line == "" || line == "•" || line == "##" {
-			if !blank && len(out) > 0 {
-				out = append(out, "")
-			}
-			blank = true
-			continue
-		}
-		out = append(out, line)
-		blank = false
-	}
-	return strings.TrimSpace(strings.Join(out, "\n"))
-}
 
 // ---- endpoints ----
 
@@ -281,7 +245,9 @@ func (a *App) handleDeleteCopy(w http.ResponseWriter, r *http.Request, who *Who)
 		jsonErr(w, http.StatusNotFound, "no such bookmark")
 		return
 	}
-	a.db.Exec(`DELETE FROM page_copies WHERE bookmark_id = ? AND user_id = ?`, id, who.ID)
+	if !a.mustExec(w, `DELETE FROM page_copies WHERE bookmark_id = ? AND user_id = ?`, id, who.ID) {
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
