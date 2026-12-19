@@ -94,6 +94,19 @@ func (a *App) handleBulk(w http.ResponseWriter, r *http.Request, who *Who) {
 		}
 	}
 
+	// Copies take space like new crumbs: text plus their own copy of each picture.
+	if in.Action == "copy" {
+		var extra int64
+		for id := range rows {
+			var n int64
+			a.db.QueryRow(`SELECT LENGTH(name) + LENGTH(url) + LENGTH(description) + thumb_size + icon_size FROM bookmarks WHERE id = ?`, id).Scan(&n)
+			extra += n
+		}
+		if a.storageFull(w, who.ID, extra) {
+			return
+		}
+	}
+
 	now := time.Now().Unix()
 	changed, skipped := 0, 0
 	var gone []int64
@@ -432,7 +445,10 @@ func (a *App) handleWipe(w http.ResponseWriter, r *http.Request, who *Who) {
 		jsonErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	tx.Exec(`UPDATE users SET saved_tags = '', tag_colors = '', smart_folders = '' WHERE id = ?`, who.ID)
+	if _, err := tx.Exec(`UPDATE users SET saved_tags = '', tag_colors = '', smart_folders = '' WHERE id = ?`, who.ID); err != nil {
+		jsonErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	res, err := tx.Exec(`DELETE FROM folders WHERE user_id = ?`, who.ID)
 	if err != nil {
 		jsonErr(w, http.StatusInternalServerError, err.Error())
