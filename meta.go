@@ -276,14 +276,26 @@ func resolve(base *url.URL, ref string) string {
 	return u.String()
 }
 
+// cp1252 holds what Windows-1252 bytes 0x80-0x9F mean (curly quotes, euro,
+// dashes). The five bytes it leaves undefined keep their own value.
+var cp1252 = [32]rune{
+	'€', 0x81, '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', 0x8D, 'Ž', 0x8F,
+	0x90, '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', 0x9D, 'ž', 'Ÿ',
+}
+
 // decodeBody handles the common non-UTF-8 case (Latin-1 / Windows-1252).
+// Like browsers, it reads Latin-1 as Windows-1252.
 func decodeBody(b []byte, contentType string) string {
 	_, params, _ := mime.ParseMediaType(contentType)
 	switch strings.ToLower(params["charset"]) {
 	case "iso-8859-1", "latin1", "windows-1252", "cp1252":
 		r := make([]rune, len(b))
 		for i, c := range b {
-			r[i] = rune(c)
+			if c >= 0x80 && c <= 0x9F {
+				r[i] = cp1252[c-0x80]
+			} else {
+				r[i] = rune(c)
+			}
 		}
 		return string(r)
 	}

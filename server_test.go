@@ -700,3 +700,13 @@ func TestHealthz(t *testing.T) {
 		t.Fatal("healthcheck should fail when nothing listens")
 	}
 }
+
+func TestDecodeBodyWindows1252(t *testing.T) {
+	got := decodeBody([]byte("\x93Caf\xe9\x94 \x80 5 \x96 6"), "text/html; charset=windows-1252")
+	if want := "“Café” € 5 – 6"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got := decodeBody([]byte("Café"), "text/html; charset=utf-8"); got != "Café" {
+		t.Fatalf("utf-8 changed: %q", got)
+	}
+}
