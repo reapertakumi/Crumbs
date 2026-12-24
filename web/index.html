@@ -7,7 +7,9 @@
   <title>Crumbs</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/skins.css">
   <script src="/theme.js"></script>
+  <script src="/panels.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
@@ -175,11 +177,15 @@
         <div class="tree tree-top" id="tree-top"></div>
         <nav class="tree" id="tree"></nav>
       </div>
+      <div class="side-foot" id="side-foot" hidden>
+        <button class="icon-btn" type="button" data-act="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      </div>
       <div class="side-resize" id="side-resize" title="Drag to resize" aria-hidden="true"></div>
     </aside>
 
     <main class="main" id="main">
       <section id="home-top" hidden></section>
+      <aside id="home-side" aria-label="Home panels" hidden></aside>
       <div class="view-head">
         <h2 id="view-title">All crumbs</h2>
         <span class="muted" id="view-count"></span>
@@ -471,6 +477,10 @@
               <button type="button" data-v="light">Light</button>
               <button type="button" data-v="dark">Dark</button>
             </div>
+          </div>
+          <div class="setting">
+            <div class="setting-label">Home panels</div>
+            <div class="seg" id="set-panels"></div>
           </div>
           <div class="setting">
             <label class="setting-label" for="set-palette">Colors</label>

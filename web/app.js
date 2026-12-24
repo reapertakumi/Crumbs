@@ -106,9 +106,12 @@ function writeStore(key, val) {
   try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* storage blocked */ }
 }
 
+// App styles and the colors they come with (Classic and Studio use the ones you picked).
+const SKINS = { classic: '' };
+const PALETTES_GONE = ['google', 'carbon', 'ink', 'grove', 'blush', 'notebook', 'graphite', 'indigo', 'harbor'];
 const prefs = Object.assign(
   {
-    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', bg: 'plain', bgBW: true, bgStrength: 35,
+    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
     newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders',
     peek: false, peekDelay: 1500, startAt: 'all', lastView: null,
   },
@@ -124,8 +127,15 @@ const savePrefs = () => {
   writeStore('crumbs.prefs', prefs);
   if (!prefsFromServer) return; // not before the account's own settings arrived
   clearTimeout(prefsUpload);
-  prefsUpload = setTimeout(() => { if (S.me && !S.guest) api('PUT', '/api/me/prefs', syncedPrefs()).catch(() => {}); }, 800);
+  prefsUpload = setTimeout(() => { prefsUpload = 0; if (S.me && !S.guest) api('PUT', '/api/me/prefs', syncedPrefs()).catch(() => {}); }, 800);
 };
+// Closing or reloading right after a change: send it now, or the account's older settings would come back.
+addEventListener('pagehide', () => {
+  if (!prefsUpload || !S.me || S.guest) return;
+  clearTimeout(prefsUpload);
+  prefsUpload = 0;
+  fetch('/api/me/prefs', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(syncedPrefs()), keepalive: true }).catch(() => {});
+});
 
 // What a card shows. Image, title, link, folder and tags by default.
 const FIELDS = [
@@ -167,6 +177,8 @@ function applyPrefs() {
   if (prefs.theme === 'light' || prefs.theme === 'dark') root.dataset.theme = prefs.theme;
   else delete root.dataset.theme;
   root.toggleAttribute('data-dark', prefs.theme === 'dark' || (prefs.theme !== 'light' && DARK_MQ.matches));
+  if (!(prefs.skin in SKINS)) prefs.skin = 'classic'; // a style that no longer exists
+  if (PALETTES_GONE.includes(prefs.palette)) prefs.palette = SKINS[prefs.skin] || 'midnight';
   if (prefs.palette && prefs.palette !== 'mono') root.dataset.palette = prefs.palette;
   else delete root.dataset.palette;
   renderThemeBtn();
@@ -183,6 +195,7 @@ function applyPrefs() {
   root.style.setProperty('--card-min', px + 'px');
   root.dataset.size = px < 210 ? 's' : px > 300 ? 'l' : 'm';
   root.dataset.layout = prefs.layout;
+  root.dataset.skin = prefs.skin;
   root.toggleAttribute('data-calm', !!prefs.reduceMotion);
   const img = prefs.bg === 'image' ? readBgImage() : '';
   root.dataset.bg = prefs.bg === 'image' && !img ? 'plain' : prefs.bg;
@@ -646,8 +659,8 @@ function showShortcuts() { openSettings('shortcuts'); }
 function runAction(name) {
   switch (name) {
     case 'add-bookmark': return openEditor();
-    case 'add-folder': return openFolderDialog(null, S.view > 0 ? S.view : null);
-    case 'add-tag': return addTag();
+    case 'add-folder': return makeInSide() ? startMaker('folder', S.view > 0 ? S.view : 0) : openFolderDialog(null, S.view > 0 ? S.view : null);
+    case 'add-tag': return makeInSide() ? startMaker('tag') : addTag();
     case 'add-smart': return openSmartDialog(null);
     case 'admin': return openAdmin();
     case 'profile': return openProfile();
@@ -1204,6 +1217,7 @@ function filterGrid() {
     : S.view === 'broken' ? 'No broken links. Nice.'
     : !S.list.length ? 'No crumbs yet. Hit “Add” and drop your first one.'
     : S.q.trim() ? 'No crumbs match that.' : 'Nothing here yet.';
+  if (typeof skinRefresh === 'function') skinRefresh(); // skins.js
 }
 
 function selectView(v) {
@@ -1248,22 +1262,54 @@ const HOME_MAX_TILES = 6;
 function homeLayout() {
   const l = prefs.home || {};
   const ok = (list, known, def) => (Array.isArray(list) ? list.filter((x, i) => known[x] && list.indexOf(x) === i) : def.slice());
-  return { tiles: ok(l.tiles, HOME_TILES, HOME_DEFAULT.tiles).slice(0, HOME_MAX_TILES), panels: ok(l.panels, HOME_PANELS, HOME_DEFAULT.panels) };
+  const out = { tiles: ok(l.tiles, HOME_TILES, HOME_DEFAULT.tiles).slice(0, HOME_MAX_TILES), panels: ok(l.panels, HOME_PANELS, HOME_DEFAULT.panels) };
+  const side = homeSides()[prefs.skin];
+  if (Array.isArray(side)) out.side = side.filter((x) => x !== 'crumbs' && out.panels.includes(x));
+  return out;
 }
-function saveHome(l) { prefs.home = l; savePrefs(); filterGrid(); }
+// On wide screens Classic and Google have a second column on the right of Home. l.side
+// says which panels are in it. Until you move one, that's none in Classic and
+// everything above the crumbs in Google. Each style remembers its own.
+const SIDE_MQ = matchMedia('(min-width: 1200px)');
+const sideSkin = () => prefs.skin === 'google' || prefs.skin === 'classic';
+const homeHasSide = () => sideSkin() && SIDE_MQ.matches;
+SIDE_MQ.addEventListener('change', () => { if (sideSkin()) filterGrid(); });
+const homeSides = () => prefs.home?.sides || (Array.isArray(prefs.home?.side) ? { google: prefs.home.side } : {}); // .side: before Classic had one
+function keepHome(l) {
+  const sides = { ...homeSides() };
+  if (l.side) sides[prefs.skin] = l.side; else delete sides[prefs.skin];
+  prefs.home = { tiles: l.tiles, panels: l.panels, sides };
+}
+function sidePanels(l) {
+  return l.side || (prefs.skin === 'classic' ? [] : l.panels.slice(0, Math.max(0, l.panels.indexOf('crumbs'))));
+}
+// Adds a panel where you see it: in Google's side column, or right above the crumbs.
+function addPanel(l, id) {
+  if (id !== 'crumbs' && homeHasSide() && prefs.skin === 'google') { placeInHome(l, id, { ref: null, col: 'side' }); return; }
+  const at = id === 'crumbs' ? -1 : l.panels.indexOf('crumbs');
+  l.panels.splice(at < 0 ? l.panels.length : at, 0, id);
+}
+function saveHome(l) { keepHome(l); savePrefs(); filterGrid(); }
 function addedSince(d) { const t = d.getTime() / 1000; return S.list.filter((b) => (b.created || 0) >= t).length; }
 
 // Shows or hides Home. Returns whether the crumbs grid shows too.
 function layoutHome() {
   const l = homeLayout();
+  document.documentElement.dataset.panels = panelLook();
   const typed = !!S.q.trim();
   // Words typed in Home's own search panel keep Home on screen, results below it.
   const on = S.view === null && (!typed || (searchFrom === 'home' && l.panels.includes('h-search')));
   if (!on && homeEdit) { homeEdit = false; layoutHeader(); }
   $('#home-top').hidden = !on;
   $('#home-bottom').hidden = !on || homeEdit;
+  const side = on && homeHasSide() ? sidePanels(l) : [];
+  const withSide = side.length > 0 && !homeEdit;
+  $('#home-side').hidden = !withSide;
+  $('#main').classList.toggle('with-side', withSide);
+  if (!withSide) $('#home-side').replaceChildren();
   if (!on) return true;
-  const at = l.panels.indexOf('crumbs');
+  const main = l.panels.filter((p) => !side.includes(p));
+  const at = main.indexOf('crumbs');
   // Rebuilding the panels must not steal the cursor from a panel's search box.
   const ae = document.activeElement;
   const keep = ae?.dataset?.hpanel ? { k: ae.dataset.hpanel, s: ae.selectionStart, e: ae.selectionEnd } : null;
@@ -1276,7 +1322,9 @@ function layoutHome() {
   };
   const hdr = h('div', { class: 'home-head' + (homeEdit ? ' edit-banner' : '') },
     homeEdit ? h('strong', { text: 'Editing Home' }) : null,
-    homeEdit ? h('span', { class: 'small', text: 'Hold and drag to move, also in the header and between the header and Home. × removes, add more at the bottom.' }) : null,
+    homeEdit ? h('span', { class: 'small', text: homeHasSide()
+      ? 'Hold and drag to move: up, down, to the side column, or into the header. × removes, add more at the bottom.'
+      : 'Hold and drag to move, also in the header and between the header and Home. × removes, add more at the bottom.' }) : null,
     h('span', { class: 'spacer' }),
     homeEdit ? h('button', { type: 'button', class: 'btn small', text: 'Reset', onclick: () => {
       delete prefs.header;
@@ -1285,25 +1333,54 @@ function layoutHome() {
     homeEdit
       ? h('button', { type: 'button', class: 'btn small primary', text: 'Done', onclick: () => { homeEdit = false; layoutHeader(); filterGrid(); } })
       : h('button', { type: 'button', class: 'icon-btn', title: 'Edit Home and the header', 'aria-label': 'Edit Home and the header', onclick: () => { homeEdit = true; layoutHeader(); filterGrid(); } }, icon('edit')));
-  const top = h('div', { class: 'home' + (homeEdit ? ' editing' : '') }, hdr);
+  const top = h('div', { class: 'home' + (homeEdit ? ' editing' : '') }, withSide ? null : hdr);
   if (homeEdit) {
-    placeBlocks(top, l.panels, l);
+    if (homeHasSide()) {
+      const mainCol = h('div', { class: 'home-col', 'data-col': 'main' }), sideCol = h('div', { class: 'home-col home-side', 'data-col': 'side' });
+      placeBlocks(mainCol, main, l);
+      placeBlocks(sideCol, l.panels.filter((p) => side.includes(p)), l);
+      dropSpots(mainCol, main);
+      if (!main.length) mainCol.append(h('p', { class: 'col-empty', text: 'Drop panels here' }));
+      if (!side.length) sideCol.append(h('p', { class: 'col-empty', text: 'Drop panels here to put them on the side' }));
+      top.append(h('div', { class: 'home-cols' }, mainCol, sideCol));
+    } else {
+      const col = h('div', { class: 'home-col' });
+      placeBlocks(col, l.panels, l);
+      dropSpots(col, l.panels);
+      top.append(col);
+    }
     top.append(addBar(l));
     $('#home-top').replaceChildren(top);
     $('#home-bottom').replaceChildren();
     return false;
   }
-  placeBlocks(top, at < 0 ? l.panels : l.panels.slice(0, at), l);
+  placeBlocks(top, at < 0 ? main : main.slice(0, at), l);
+  $('#home-top').hidden = withSide && !top.children.length;
+  if (withSide) {
+    const col = h('div', { class: 'home home-side' }, hdr);
+    placeBlocks(col, l.panels.filter((p) => side.includes(p)), l);
+    $('#home-side').replaceChildren(col);
+  }
   const bottom = h('div', { class: 'home' });
-  if (at >= 0) placeBlocks(bottom, l.panels.slice(at + 1), l);
+  if (at >= 0) placeBlocks(bottom, main.slice(at + 1), l);
   $('#home-top').replaceChildren(top);
   $('#home-bottom').replaceChildren(bottom);
   refocus();
   return at >= 0 || typed;
 }
 
+// While editing: marked places right above and below the crumbs, when no panel is there yet.
+function dropSpots(col, ids) {
+  const at = ids.indexOf('crumbs'), block = col.querySelector('[data-kind="panel"][data-id="crumbs"]');
+  if (at < 0 || !block) return;
+  if (at === 0) block.before(h('p', { class: 'drop-spot', 'data-spot': 'above', text: 'Drop panels here to show them above your crumbs' }));
+  if (at === ids.length - 1) block.after(h('p', { class: 'drop-spot', 'data-spot': 'below', text: 'Drop here for the very bottom, below all your crumbs' }));
+}
+
 // Full-width blocks (stats, crumbs) stand alone; the others share rows.
 function placeBlocks(into, ids, l) {
+  const look = panelLook();
+  if (look !== 'original') return placeLook(into, ids, l, look);
   let row = null;
   for (const id of ids) {
     const el = homeBlock(id, l);
@@ -1327,13 +1404,15 @@ function editable(el, kind, id, l) {
     e.stopPropagation();
     dragWithGhost(el, e,
       (x, y) => {
-        const under = document.elementFromPoint(x, y)?.closest(`[data-kind="${kind}"]`);
-        if (under && under !== el) {
+        if (kind === 'tile') {
+          const under = document.elementFromPoint(x, y)?.closest('[data-kind="tile"]');
+          if (!under || under === el) return null;
           const r = under.getBoundingClientRect();
-          const after = kind === 'tile' || r.height < 120 ? x > r.left + r.width / 2 : y > r.top + r.height / 2;
-          return { where: 'home', ref: under.dataset.id, after, el: under };
+          return { where: 'home', ref: under.dataset.id, after: x > r.left + r.width / 2, el: under };
         }
-        if (kind === 'panel' && PANEL_HEADER[id]) {
+        const ho = homeDrop(x, y);
+        if (ho && ho.ref !== id && (ho.ref || ho.col) && !(id === 'crumbs' && ho.col === 'side')) return { ...ho, where: 'home' };
+        if (PANEL_HEADER[id]) {
           const hd = headerDrop(x, y);
           if (hd) return { ...hd, where: 'header' };
         }
@@ -1342,8 +1421,10 @@ function editable(el, kind, id, l) {
       (spot) => {
         if (spot.where === 'header') {
           l.panels = l.panels.filter((p) => p !== id);
+          if (l.side) l.side = l.side.filter((p) => p !== id);
           return saveLayouts(placeInHeader(headerLayout(), PANEL_HEADER[id], spot), l);
         }
+        if (kind === 'panel') return saveHome(placeInHome(l, id, spot));
         list.splice(list.indexOf(id), 1);
         list.splice(list.indexOf(spot.ref) + (spot.after ? 1 : 0), 0, id);
         saveHome(l);
@@ -1360,26 +1441,32 @@ function addBar(l) {
   const panels = Object.keys(HOME_PANELS).filter((p) => !l.panels.includes(p));
   const tiles = Object.keys(HOME_TILES).filter((t) => !l.tiles.includes(t));
   const missing = Object.keys(HEADER_PANEL).filter((id) => !headerHas(id));
+  const look = panelLook();
   return h('div', { class: 'add-bar' },
+    h('div', { class: 'add-group' }, h('strong', { text: 'Panel look' }),
+      ...looksHere().map((k) => h('button', { type: 'button', class: 'add-chip' + (k === look ? ' on' : ''), 'aria-pressed': String(k === look), text: PANEL_LOOKS[k], onclick: () => setPanelLook(k) }))),
     missing.length ? h('div', { class: 'add-group' }, h('strong', { text: 'Add to the header' }),
       ...missing.map((id) => chip(HEADER_ITEMS[id], () => addToHeader(id)))) : null,
     panels.length ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a panel' }),
-      ...panels.map((p) => chip(HOME_PANELS[p], () => { l.panels.push(p); saveHome(l); }))) : null,
+      ...panels.map((p) => chip(HOME_PANELS[p], () => { addPanel(l, p); saveHome(l); }))) : null,
     tiles.length && l.tiles.length >= HOME_MAX_TILES ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a stat' }),
       h('span', { class: 'muted small', text: `Up to ${HOME_MAX_TILES} stats. Remove one to add another.` })) : null,
     tiles.length && l.tiles.length < HOME_MAX_TILES ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a stat' }),
-      ...tiles.map((t) => chip(HOME_TILES[t].label, () => { l.tiles.push(t); if (!l.panels.includes('stats')) l.panels.unshift('stats'); saveHome(l); }))) : null);
+      ...tiles.map((t) => chip(HOME_TILES[t].label, () => { l.tiles.push(t); if (!l.panels.includes('stats')) { l.panels.unshift('stats'); if (l.side && prefs.skin === 'google') l.side.push('stats'); } saveHome(l); }))) : null);
 }
 
 function homeBlock(id, l) {
+  const look = panelLook(), own = look === 'original';
   const link = (b) => h('a', { class: 'home-link', href: b.url, target: prefs.newTab ? '_blank' : null, rel: 'noopener' },
     b.icon ? h('img', { src: b.icon, alt: '', loading: 'lazy' }) : h('span', { class: 'home-dot', text: firstLetter(b.name || hostOf(b.url)) }),
     h('span', { class: 'home-name', text: b.name || b.url }),
     h('span', { class: 'muted small', text: hostOf(b.url) }));
   const row = (label, n, fn) => h('button', { type: 'button', class: 'site-row', onclick: fn },
     h('span', { class: 'home-name', text: label }), h('span', { class: 'muted small', text: String(n) }));
+  const crumbs = (list) => (own ? list.map(link) : crumbRows(id, list, look));
+  const counts = (items) => (own ? items.map((it) => row(it.label, it.n, it.fn)) : countRows(id, items, look));
   const none = (t) => h('p', { class: 'muted small', text: t });
-  const panel = (title, more, ...kids) => editable(h('div', { class: 'panel' },
+  const panel = (title, more, ...kids) => editable(h('div', { class: own ? 'panel' : 'pnl' },
     h('div', { class: 'panel-head' }, h('h3', { text: title }), homeEdit ? null : more), ...kids), 'panel', id, l);
   const moreBtn = (label, view) => h('button', { type: 'button', class: 'linkish', text: label, onclick: () => selectView(view) });
 
@@ -1388,13 +1475,13 @@ function homeBlock(id, l) {
       const tiles = l.tiles.map((t) => {
         const d = HOME_TILES[t];
         const el = h('button', {
-          type: 'button', class: 'stat' + (d.view === undefined ? ' still' : ''),
+          type: 'button', class: (own ? 'stat' : 'pst') + (d.view === undefined ? ' still' : ''),
           onclick: d.view === undefined || homeEdit ? null : () => selectView(d.view),
         }, icon(d.icon), h('strong', { text: d.n().toLocaleString() }), h('span', { text: d.label }));
         return editable(el, 'tile', t, l);
       });
-      const el = h('div', { class: 'stats' }, ...(tiles.length ? tiles : [none('No stats. Add some below.')]));
-      return homeEdit ? editable(h('div', { class: 'stats-wrap' }, el), 'panel', id, l) : el;
+      const el = h('div', { class: own ? 'stats' : 'pstats' }, ...(tiles.length ? tiles : [none('No stats. Add some below.')]));
+      return homeEdit ? editable(h('div', { class: 'stats-wrap' }, h('div', { class: 'stats-grip', text: 'Stats' }), el), 'panel', id, l) : el;
     }
     case 'crumbs':
       return editable(h('div', { class: 'panel crumbs-block' }, icon('all'),
@@ -1412,35 +1499,38 @@ function homeBlock(id, l) {
         const m = byKey.get(d.getFullYear() * 12 + d.getMonth());
         if (m) m.n++;
       }
+      const more = h('span', { class: 'muted small', text: `${months[11].n} this month` });
+      if (!own) return panel('Added lately', more, monthBars(months));
       const most = Math.max(1, ...months.map((m) => m.n));
       const bars = h('div', { class: 'bars' }, ...months.map((m) => {
         const bar = h('span', { class: 'bar' });
         bar.style.setProperty('--h', Math.round((m.n / most) * 100) + '%');
         return h('div', { class: 'bar-col', title: `${m.n} added` }, h('span', { class: 'bar-n', text: m.n ? String(m.n) : '' }), bar, h('span', { class: 'bar-l', text: m.label }));
       }));
-      return panel('Added lately', h('span', { class: 'muted small', text: `${months[11].n} this month` }), bars);
+      return panel('Added lately', more, bars);
     }
     case 'newest': {
       const list = [...S.list].sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, 6);
-      return panel('Newest crumbs', null, ...(list.length ? list.map(link) : [none('No crumbs yet. Hit “Add” and drop your first one.')]));
+      return panel('Newest crumbs', null, ...(list.length ? crumbs(list) : [none('No crumbs yet. Hit “Add” and drop your first one.')]));
     }
     case 'favorites': {
       const list = S.list.filter((b) => b.pinned).slice(0, 6);
-      return panel('Favorites', null, ...(list.length ? list.map(link) : [none('Right-click a crumb and pick “Add to favorites”.')]));
+      return panel('Favorites', null, ...(list.length ? crumbs(list) : [none('Right-click a crumb and pick “Add to favorites”.')]));
     }
     case 'sites': {
       const sites = new Map();
       for (const b of S.list) { const s = hostOf(b.url); if (s) sites.set(s, (sites.get(s) || 0) + 1); }
       const top = [...sites].sort((a, b) => b[1] - a[1]).slice(0, 6);
-      return panel('Top sites', null, ...(top.length ? top.map(([s, n]) => row(s, n, () => { $('#q').value = s; $('#q').dispatchEvent(new Event('input')); })) : [none('No sites yet.')]));
+      return panel('Top sites', null, ...(top.length ? counts(top.map(([s, n]) => ({ label: s, n, fn: () => { $('#q').value = s; $('#q').dispatchEvent(new Event('input')); } }))) : [none('No sites yet.')]));
     }
     case 'folders': {
-      const top = S.folders.map((f) => [f, S.totals.get(f.id) || 0]).sort((a, b) => b[1] - a[1]).slice(0, 6);
-      return panel('Biggest folders', null, ...(top.length ? top.map(([f, n]) => row(f.name, n, () => selectView(f.id))) : [none('No folders yet.')]));
+      // The Pictures look shows shares of the whole, so subfolders (counted in their parent) stay out.
+      const top = S.folders.filter((f) => look !== 'pictures' || !f.parentId).map((f) => [f, S.totals.get(f.id) || 0]).sort((a, b) => b[1] - a[1]).slice(0, 6);
+      return panel('Biggest folders', null, ...(top.length ? counts(top.map(([f, n]) => ({ label: f.name, n, fn: () => selectView(f.id), color: f.color, folder: f }))) : [none('No folders yet.')]));
     }
     case 'tags': {
-      const top = allTags().filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 6);
-      return panel('Top tags', null, ...(top.length ? top.map(([t, n]) => row('#' + t, n, () => selectView('tag:' + t))) : [none('No tags yet.')]));
+      const top = allTags().filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, own ? 6 : 12);
+      return panel('Top tags', null, ...(top.length ? counts(top.map(([t, n]) => ({ label: '#' + t, n, fn: () => selectView('tag:' + t), color: (S.tagColors || {})[t] }))) : [none('No tags yet.')]));
     }
     case 'h-search': {
       const input = h('input', { type: 'search', class: 'hp-input', placeholder: 'Search crumbs...', autocomplete: 'off',
@@ -1490,7 +1580,7 @@ function homeBlock(id, l) {
       const day = Math.floor(Date.now() / 864e5);
       const old = S.list.filter((b) => (b.created || 0) < Date.now() / 1000 - 30 * 86400);
       const pick = old.map((b) => [b, ((b.id * 2654435761 + day * 40503) >>> 0) % 100003]).sort((a, b) => a[1] - b[1]).slice(0, 5).map(([b]) => b);
-      return panel('Rediscover', null, ...(pick.length ? pick.map(link) : [none('Crumbs older than a month show up here.')]));
+      return panel('Rediscover', own ? null : h('span', { class: 'muted small', text: 'New ones daily' }), ...(pick.length ? crumbs(pick) : [none('Crumbs older than a month show up here.')]));
     }
   }
   return h('div');
@@ -1521,11 +1611,21 @@ function headerLayout() {
   if (!seen.has('me')) out.right.push('me'); // the profile menu (and Settings) is always reachable
   return out;
 }
+// How the header shows it. In the Classic style the profile sits at the bottom of the
+// side menu and Add is always the last thing on the right.
+function shownHeader() {
+  const l = headerLayout();
+  if (prefs.skin !== 'classic') return l;
+  const add = headerHas('add');
+  withoutItem(withoutItem(l, 'me'), 'add');
+  if (add) l.right.push('add');
+  return l;
+}
 function headerHas(id) { const l = headerLayout(); return ZONES.some((z) => l[z].includes(id)); }
 function withoutItem(l, id) { for (const z of ZONES) l[z] = l[z].filter((x) => x !== id); return l; }
 function saveLayouts(header, home) {
   if (header) prefs.header = header;
-  if (home) prefs.home = home;
+  if (home) keepHome(home);
   savePrefs();
   layoutHeader();
   filterGrid();
@@ -1540,7 +1640,7 @@ function addToHeader(id) {
 
 function layoutHeader() {
   if (hdrDragging) return;
-  const l = headerLayout();
+  const l = shownHeader(), inSide = prefs.skin === 'classic';
   const top = $('#top');
   top.classList.toggle('hedit', homeEdit);
   const placed = new Set();
@@ -1548,11 +1648,15 @@ function layoutHeader() {
     const zone = top.querySelector(`.hzone[data-zone="${z}"]`);
     for (const id of l[z]) { zone.append(document.querySelector(`[data-hitem="${id}"]`)); placed.add(id); }
   }
+  $('#side-foot').hidden = !inSide;
+  $('#sidebar').classList.toggle('add-in-header', inSide && placed.has('add'));
+  if (inSide) { $('#side-foot').prepend($('#me-wrap')); placed.add('me'); }
   for (const id of Object.keys(HEADER_ITEMS)) if (!placed.has(id)) $('#h-parked').append(document.querySelector(`[data-hitem="${id}"]`));
   for (const el of document.querySelectorAll('[data-hitem]')) {
     el.querySelector(':scope > .edit-x')?.remove();
-    el.classList.toggle('hitem-edit', homeEdit);
-    if (!homeEdit) continue;
+    const fixed = inSide && el.dataset.hitem === 'me';
+    el.classList.toggle('hitem-edit', homeEdit && !fixed);
+    if (!homeEdit || fixed) { if (fixed) el.removeAttribute('title'); continue; }
     el.title = el.dataset.hitem === 'me' ? 'Profile: drag to move (it stays in the header)' : `${HEADER_ITEMS[el.dataset.hitem]}: drag to move`;
     if (el.dataset.hitem === 'me') continue;
     el.append(h('button', { type: 'button', class: 'edit-x', title: 'Remove from the header', 'aria-label': 'Remove from the header', onclick: (e) => {
@@ -1588,6 +1692,7 @@ function headerDrop(x, y) {
 function placeInHeader(l, id, hd) {
   withoutItem(l, id);
   const list = l[hd.zone];
+  if (hd.ref === 'add' && prefs.skin === 'classic') hd = { ...hd, ref: null }; // Add stays last
   const i = hd.ref ? list.indexOf(hd.ref) : -1;
   if (i < 0) list.push(id); else list.splice(i + (hd.after ? 1 : 0), 0, id);
   return l;
@@ -1597,14 +1702,36 @@ function homeDrop(x, y) {
   const under = document.elementFromPoint(x, y);
   const home = under?.closest('#home-top .home.editing');
   if (!home) return null;
-  const p = under.closest('[data-kind="panel"]');
-  if (!p) return { ref: null, after: true, el: home };
+  const box = under.closest('[data-col]'), col = box?.dataset.col || (homeHasSide() ? 'main' : undefined);
+  const spot = under.closest('[data-spot]');
+  if (spot) return { ref: 'crumbs', after: spot.dataset.spot === 'below', col, el: spot, spot: true };
+  let p = under.closest('[data-kind="panel"]');
+  if (!p && box) { // a gap or the space below: the nearest panel of that column
+    const off = (el) => { const r = el.getBoundingClientRect(); return Math.max(r.top - y, y - r.bottom, 0) + Math.max(r.left - x, x - r.right, 0); };
+    p = [...box.querySelectorAll('[data-kind="panel"]')].sort((a, b) => off(a) - off(b))[0];
+  }
+  // On the crumbs, or in the empty space under them, means above them: below is the end of
+  // a long page, where a panel seems gone. There's a marked spot for that.
+  const crumbs = home.querySelector('[data-kind="panel"][data-id="crumbs"]');
+  if (crumbs && (p === crumbs || (!p && col !== 'side'))) return { ref: 'crumbs', after: false, col, el: crumbs };
+  if (!p) return { ref: null, after: true, col, el: box || home };
   const r = p.getBoundingClientRect();
-  const after = r.height < 120 ? x > r.left + r.width / 2 : y > r.top + r.height / 2;
-  return { ref: p.dataset.id, after, el: p };
+  // Next to each other in a row: left or right half. Everything else: upper or lower half.
+  const alone = col === 'side' || p.dataset.id === 'stats';
+  const after = r.height < 120 && !alone ? x > r.left + r.width / 2 : y > r.top + r.height / 2;
+  return { ref: p.dataset.id, after, col, el: p };
 }
 function placeInHome(l, panel, hd) {
+  if (hd.col) {
+    l.side = sidePanels(l).filter((p) => p !== panel);
+    if (hd.col === 'side') l.side.push(panel);
+  }
   l.panels = l.panels.filter((p) => p !== panel);
+  if (!hd.ref && hd.col === 'side') { // the end of the side column, above the crumbs where there's one column
+    const last = Math.max(...l.side.map((p) => l.panels.indexOf(p))), at = l.panels.indexOf('crumbs');
+    l.panels.splice(last >= 0 ? last + 1 : at < 0 ? l.panels.length : at, 0, panel);
+    return l;
+  }
   const i = hd.ref ? l.panels.indexOf(hd.ref) : -1;
   if (i < 0) l.panels.push(panel); else l.panels.splice(i + (hd.after ? 1 : 0), 0, panel);
   return l;
@@ -1612,7 +1739,7 @@ function placeInHome(l, panel, hd) {
 function markDrop(hd) {
   document.querySelectorAll('.drop-before, .drop-after, .drop-zone').forEach((x) => x.classList.remove('drop-before', 'drop-after', 'drop-zone'));
   if (!hd) return;
-  if (hd.ref) hd.el.classList.add(hd.after ? 'drop-after' : 'drop-before');
+  if (hd.ref && !hd.spot) hd.el.classList.add(hd.after ? 'drop-after' : 'drop-before');
   else hd.el.classList.add('drop-zone');
 }
 
@@ -1730,7 +1857,7 @@ function handleAddParam() {
 let lastPicked = null;
 
 function visibleIds() {
-  return [...$('#grid').children].filter((el) => !el.hidden).map((el) => Number(el.dataset.id));
+  return [...$('#grid').querySelectorAll('.card')].filter((el) => !el.hidden).map((el) => Number(el.dataset.id));
 }
 
 function toggleSelect(id, range = false) {
@@ -2200,7 +2327,7 @@ function lassoUpdate() {
   lasso.box.style.setProperty('width', `${r.right - r.left}px`);
   lasso.box.style.setProperty('height', `${r.bottom - r.top}px`);
   const picked = new Set(lasso.base);
-  for (const el of $('#grid').children) {
+  for (const el of $('#grid').querySelectorAll('.card')) {
     if (el.hidden) continue;
     const c = el.getBoundingClientRect();
     const cl = c.left + scrollX, ct = c.top + scrollY;
@@ -2272,7 +2399,7 @@ function flipLayout(change) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { change(); return; }
   const vh = innerHeight;
   const first = new Map();
-  for (const el of document.querySelectorAll('#grid > .card:not([hidden]), .view-head')) {
+  for (const el of document.querySelectorAll('#grid .card:not([hidden]), .view-head')) {
     const r = el.getBoundingClientRect();
     if (r.bottom > -100 && r.top < vh + 100) first.set(el, r);
   }
@@ -2390,6 +2517,8 @@ function allTags() {
 
 let lastSideTab = null;
 function renderTree() {
+  if (maker && (!makeInSide() || (maker.parent && !S.fmap.has(maker.parent)))) maker = null;
+  const typing = maker?.el.contains(document.activeElement) ? document.activeElement : null;
   const tabsIn = new Map();
   for (const b of sorted(S.list)) {
     const key = b.folderId && S.fmap.has(b.folderId) ? b.folderId : 0;
@@ -2421,7 +2550,7 @@ function renderTree() {
   const tab = prefs.sideTab === 'tags' ? 'tags' : 'folders';
   const tabBtn = (v, label, n) => h('button', {
     type: 'button', role: 'tab', class: tab === v ? 'on' : '', 'aria-selected': String(tab === v),
-    onclick: () => { prefs.sideTab = v; savePrefs(); renderTree(); },
+    onclick: () => { prefs.sideTab = v; savePrefs(); switchSideTab(); },
   }, label, h('span', { class: 'count', text: String(n) }));
   // The underline starts where it was and slides to the chosen tab.
   const from = lastSideTab || tab;
@@ -2431,11 +2560,12 @@ function renderTree() {
   lastSideTab = tab;
   parts.push(tabsEl);
 
+  if (makeInSide()) parts.push(maker && !maker.parent && maker.kind === (tab === 'tags' ? 'tag' : 'folder') ? maker.el : makerRow(tab));
   if (tab === 'folders') {
     parts.push(...top);
-    if (!top.length) parts.push(h('div', { class: 'tree-empty', text: 'No folders yet. Use “Add”.' }));
+    if (makeInSide()) { /* the New row says it all */ } else if (!top.length) parts.push(h('div', { class: 'tree-empty', text: 'No folders yet. Use “Add”.' }));
   } else {
-    if (!tags.length) parts.push(h('div', { class: 'tree-empty', text: 'No tags yet. Use “Add”, or give a crumb a tag.' }));
+    if (!tags.length && !makeInSide()) parts.push(h('div', { class: 'tree-empty', text: 'No tags yet. Use “Add”, or give a crumb a tag.' }));
     for (const [t, n] of tags) {
       const row = h('div', { class: 'ti tagrow' + (S.view === 'tag:' + t ? ' active' : '') },
         h('span', { class: 'twisty none' }),
@@ -2454,6 +2584,73 @@ function renderTree() {
   $('#tree-top').replaceChildren(...parts.slice(0, cut).filter(Boolean));
   $('#tree').replaceChildren(...parts.slice(cut).filter(Boolean));
   $('#tag-list').replaceChildren(...tags.map(([t]) => h('option', { value: t })));
+  if (typing?.isConnected) typing.focus();
+}
+
+// ---- Classic style: folders and tags are made right in the side menu ----
+// A "New folder" / "New tag" row on top of the list turns into a name field with
+// colors. Enter saves, Esc cancels.
+let maker = null; // { kind, parent, color, el }
+function makeInSide() { return prefs.skin === 'classic'; }
+function makerRow(tab) {
+  const kind = tab === 'tags' ? 'tag' : 'folder';
+  return h('div', { class: 'ti new-row' },
+    h('span', { class: 'twisty none' }), icon('plus', 'ico'),
+    h('button', { type: 'button', class: 'label', text: `New ${kind}`, onclick: () => startMaker(kind) }));
+}
+function stopMaker() { maker = null; renderTree(); }
+function startMaker(kind, parent = 0) {
+  const m = { kind, parent: S.fmap.has(parent) ? parent : 0, color: '' };
+  const input = h('input', { type: 'text', maxlength: kind === 'tag' ? '200' : '100', autocomplete: 'off',
+    placeholder: kind === 'tag' ? 'Tag name, or several, with commas' : 'Folder name', 'aria-label': kind === 'tag' ? 'Tag names' : 'Folder name' });
+  const mark = h('span', { class: 'maker-ico' }), colors = h('div', { class: 'swatches' });
+  const err = h('p', { class: 'maker-err', role: 'alert', hidden: true });
+  const save = h('button', { type: 'submit', class: 'btn primary', text: 'Create' });
+  const look = () => {
+    mark.replaceChildren(kind === 'tag' ? icon('tag', 'ico') : folderIcon({ color: m.color }));
+    if (m.color) mark.firstChild.style.setProperty('color', m.color);
+    colors.replaceChildren(...colorRow(m.color, (c) => { m.color = c; look(); input.focus(); }));
+  };
+  look();
+  m.el = h('form', { class: 'maker', novalidate: true, 'aria-label': `New ${kind}`,
+    onsubmit: async (e) => {
+      e.preventDefault();
+      const names = kind === 'tag' ? [...new Set(input.value.split(',').map((t) => t.trim().replace(/^#/, '').toLowerCase()).filter(Boolean))] : [input.value.trim()].filter(Boolean);
+      if (!names.length) { input.focus(); return; }
+      const long = kind === 'tag' && names.find((t) => t.length > 40);
+      if (long) { err.textContent = 'A tag can have up to 40 characters.'; err.hidden = false; return; }
+      save.disabled = true;
+      err.hidden = true;
+      try {
+        if (kind === 'folder') await api('POST', '/api/folders', { name: names[0], parentId: m.parent || null, color: m.color, icon: '' });
+        else for (const t of names) await api('POST', '/api/tags', { add: t, color: m.color });
+        if (maker === m) maker = null;
+        await loadBookmarks();
+        toast(kind === 'folder' ? 'Folder added' : names.length > 1 ? `${names.length} tags added` : `Tag #${names[0]} added`);
+      } catch (ex) { err.textContent = ex.message; err.hidden = false; } finally { save.disabled = false; }
+    },
+    onkeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stopMaker(); } } },
+  h('div', { class: 'maker-name' }, mark, input), colors, err,
+  h('div', { class: 'maker-row' },
+    kind === 'folder' ? h('button', { type: 'button', class: 'maker-more', text: 'More…', title: 'Choose an icon or another place', onclick: () => {
+      const name = input.value;
+      stopMaker();
+      openFolderDialog(null, m.parent || null);
+      field(fform, 'name').value = name;
+      fd.color = m.color;
+      renderFolderLook();
+    } }) : null,
+    h('span', { class: 'spacer' }),
+    h('button', { type: 'button', class: 'btn', text: 'Cancel', onclick: stopMaker }), save));
+  maker = m;
+  prefs.sideTab = kind === 'tag' ? 'tags' : 'folders';
+  savePrefs();
+  for (let p = m.parent; p; p = S.fmap.get(p)?.parentId || 0) treeState.open.add(p);
+  saveTree();
+  if (!document.body.classList.contains('side-open')) setSidebar(true);
+  renderTree();
+  input.focus();
+  m.el.scrollIntoView({ block: 'nearest' });
 }
 
 function tagIcon(t) {
@@ -2461,6 +2658,17 @@ function tagIcon(t) {
   const c = (S.tagColors || {})[t];
   if (c) svg.style.setProperty('color', c);
   return svg;
+}
+
+// Folders / Tags: a shorter list must not pull a scrolled side menu back up, so the
+// switch you just clicked stays under the pointer.
+function switchSideTab() {
+  const box = $('#tree').closest('.side-scroll'), tree = $('#tree'), at = box.scrollTop;
+  tree.style.minHeight = '';
+  renderTree();
+  if (box.scrollTop === at && box.scrollHeight - box.clientHeight >= at) return;
+  tree.style.minHeight = `${tree.offsetHeight + at - (box.scrollHeight - box.clientHeight)}px`;
+  box.scrollTop = at;
 }
 
 const addTag = () => openTagDialog(null);
@@ -2543,13 +2751,13 @@ function folderNode(f, depth, tabsIn) {
     h('button', { type: 'button', class: 'label', text: f.name, title: folderPath(f.id), onclick: () => selectView(f.id) }),
     h('span', { class: 'count', text: String(S.totals.get(f.id) || 0) }),
     h('span', { class: 'acts' },
-      actBtn('plus', 'New folder inside', () => openFolderDialog(null, f.id)),
+      actBtn('plus', 'New folder inside', () => (makeInSide() ? startMaker('folder', f.id) : openFolderDialog(null, f.id))),
       actBtn('edit', 'Edit folder', () => openFolderDialog(f))));
   folderDrag(row, f);
 
   // A folder's crumb rows are built when it is first opened, not for every
   // closed folder on every redraw (that was slow with thousands of crumbs).
-  const inner = h('div', { class: 'inner' }, ...subs.map((s) => folderNode(s, depth + 1, tabsIn)));
+  const inner = h('div', { class: 'inner' }, maker?.kind === 'folder' && maker.parent === f.id ? maker.el : null, ...subs.map((s) => folderNode(s, depth + 1, tabsIn)));
   let filled = false;
   const fillTabs = () => { if (!filled) { filled = true; inner.append(...tabs.map((b) => tabRow(b, depth + 1))); } };
   if (!collapsed) fillTabs();
@@ -4170,6 +4378,10 @@ function renderSettings() {
       b.setAttribute('aria-pressed', String(b.dataset.v === prefs[key]));
     }
   }
+  $('#set-panels').replaceChildren(...looksHere().map((k) => h('button', {
+    type: 'button', class: k === panelLook() ? 'on' : null, 'aria-pressed': String(k === panelLook()), 'data-v': k, text: PANEL_LOOKS[k],
+    onclick: () => { setPanelLook(k); renderSettings(); $(`#set-panels [data-v="${k}"]`).focus(); },
+  })));
   $('#bg-image-opts').hidden = prefs.bg !== 'image';
   $('#bg-bw').checked = !!prefs.bgBW;
   $('#bg-color').value = prefs.bgColor || '#ffffff';
@@ -4279,9 +4491,19 @@ for (const [id, key] of SEGMENTS) {
     if (!b) return;
     if (key === 'bg' && b.dataset.v === 'image' && !readBgImage()) { $('#bg-file').click(); return; }
     if (key === 'size') prefs.scale = SIZE_PRESETS[b.dataset.v];
+    if (key === 'skin' && b.dataset.v !== prefs.skin) {
+      // Google and Dashboard come with their own colors; the ones from before return with Classic and Studio.
+      const own = Object.values(SKINS).filter(Boolean), next = SKINS[b.dataset.v];
+      if (!own.includes(prefs.palette)) prefs.paletteBefore = prefs.palette;
+      if (next) prefs.palette = next;
+      else if (own.includes(prefs.palette)) prefs.palette = prefs.paletteBefore || 'midnight';
+      // Dashboard has tabs in the header instead of an open side menu (the menu button still opens it).
+      if (wide() && (b.dataset.v === 'dashboard' || prefs.skin === 'dashboard')) setSidebar(b.dataset.v !== 'dashboard');
+    }
     prefs[key] = b.dataset.v;
     savePrefs();
     applyPrefs();
+    if (key === 'skin') { layoutHeader(); renderTree(); filterGrid(); }
     renderSettings();
   });
 }
@@ -4445,7 +4667,7 @@ $('#reset-settings').addEventListener('click', async () => {
   try { ['crumbs.prefs', 'crumbs.tree', 'crumbs.bgimg'].forEach((k) => localStorage.removeItem(k)); } catch { /* storage blocked */ }
   delete prefs.header;
   Object.assign(prefs, {
-    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', bg: 'plain', bgBW: true, bgStrength: 35,
+    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
     newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders', sideW: 296,
     fields: Object.fromEntries(FIELDS.map(([k, , on]) => [k, on])),
   });

@@ -144,6 +144,7 @@ Your Crumbs in an app, plus **Share → Crumbs** from any app on your phone (Chr
 - **Export** to the same formats.
 
 ### Your look
+- Four looks for the **Home panels**: Quiet, Pictures, Overview and Tabs, and on wide screens a side column for them.
 - The **Midnight** palette by default, with **light, dark or system** theme and other palettes and accent colors.
 - Four **layouts**: Grid, Gallery, List and Compact. A **size slider** (or Ctrl + scroll) makes cards bigger or
   smaller.

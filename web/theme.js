@@ -3,7 +3,9 @@ try {
   var p = JSON.parse(localStorage.getItem('crumbs.prefs') || '{}');
   var r = document.documentElement;
   if (p.theme === 'light' || p.theme === 'dark') r.dataset.theme = p.theme;
-  var pal = p.palette || 'midnight';
+  // Same rules as applyPrefs() in app.js.
+  var skin = 'classic', pal = p.palette || 'midnight';
+  if (['google', 'carbon', 'ink', 'grove', 'blush', 'notebook', 'graphite', 'indigo', 'harbor'].indexOf(pal) >= 0) pal = 'midnight';
   if (pal !== 'mono') r.dataset.palette = pal;
   if (p.theme === 'dark' || (p.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) r.setAttribute('data-dark', '');
   if (p.accent) { r.style.setProperty('--accent', p.accent); r.style.setProperty('--accent-fg', p.accentFg || '#fff'); }
@@ -17,6 +19,7 @@ try {
   if (p.size) r.dataset.size = p.size;
   if (p.scale) { r.style.setProperty('--card-min', p.scale + 'px'); r.dataset.size = p.scale < 210 ? 's' : p.scale > 300 ? 'l' : 'm'; }
   if (p.layout) r.dataset.layout = p.layout;
+  r.dataset.skin = skin;
   if (p.reduceMotion) r.setAttribute('data-calm', '');
   if (p.bg === 'paper') p.bg = 'checks';
   if (p.bgColor) { r.style.setProperty('--plain-bg', p.bgColor); r.setAttribute('data-bgcolor', ''); }
