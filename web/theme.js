@@ -16,8 +16,8 @@ try {
   if (p.sideW) r.style.setProperty('--side-w', p.sideW + 'px');
   if (p.size) r.dataset.size = p.size;
   if (p.scale) { r.style.setProperty('--card-min', p.scale + 'px'); r.dataset.size = p.scale < 210 ? 's' : p.scale > 300 ? 'l' : 'm'; }
-  if (p.layout) r.dataset.layout = p.layout;
-  r.dataset.skin = p.skin === 'studio' || p.skin === 'google' ? p.skin : 'classic';
+  if (p.layout) r.dataset.layout = ['preview', 'wall', 'table', 'fast'].indexOf(p.skin) < 0 ? p.layout : 'grid';
+  r.dataset.skin = ['classic', 'studio', 'google', 'preview', 'shelves', 'wall', 'table', 'finder', 'dashboard', 'fast', 'folders'].indexOf(p.skin) > 0 ? p.skin : 'classic';
   if (p.reduceMotion) r.setAttribute('data-calm', '');
   if (p.bg === 'paper') p.bg = 'checks';
   if (p.bgColor) { r.style.setProperty('--plain-bg', p.bgColor); r.setAttribute('data-bgcolor', ''); }

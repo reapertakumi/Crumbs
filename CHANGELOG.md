@@ -4,6 +4,15 @@
 
 - **App styles** (Settings → Appearance) are now Classic, Studio and the new **Google**: tonal surfaces, a wide search bar,
   Google Sans and its own colors for day and night. Media, Bold, Editorial and Soft are gone; accounts using one go back to Classic.
+- **Eight more app styles**, each with its own colors for day and night:
+  - **Preview**: a list with the open crumb next to it. A click shows it, a double click opens the page.
+  - **Shelves**: Home has a row of pictures for each folder; folders open with a big title.
+  - **Wall**: pictures at their own height, tabs instead of the sidebar, and your folders next to Uncategorized.
+  - **Table**: sortable columns, and the folder can be changed right in the row.
+  - **Finder**: icons with an inspector on the right.
+  - **Dashboard**: tabs, a short list of what needs attention, and one-click folder buttons in Uncategorized.
+  - **Fast list**: compact rows by month; arrow keys move, 1 to 9 put a crumb in a folder.
+  - **Folders**: folder tiles first, then the crumbs.
 - **Live demo** on GitHub Pages: the real app with sample crumbs, running entirely in your browser.
 - **Health check:** `GET /healthz` and a Docker `HEALTHCHECK`, so `docker ps` and Portainer show *healthy*.
 - **SECURITY.md:** how to report a security problem privately.
