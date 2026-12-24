@@ -8,6 +8,11 @@
 - Editing Home: a panel dropped on the crumbs goes above them, not to the end of the page. Below has its own marked spot.
 - Side menu: switching between Folders and Tags no longer makes it jump.
 - A settings change made right before closing or reloading the page is no longer lost.
+- **Security:** previews, saved copies and link checks no longer reach addresses on your own network (`192.168.x.x`, `localhost` and so on). Bookmarks to them still save, without a preview; `ALLOW_LOCAL_FETCH=1` brings the old behavior back.
+- **Security:** copying many crumbs at once can no longer go past a user's storage limit.
+- Fixed: a crumb was added twice when its picture failed to upload and you pressed Save again.
+- Fixed: a change that couldn't be written to the database is reported instead of shown as saved.
+- Fixed: curly quotes, dashes and euro signs in titles and saved copies of older pages.
 - **Live demo** on GitHub Pages: the real app with sample crumbs, running entirely in your browser.
 - **Health check:** `GET /healthz` and a Docker `HEALTHCHECK`, so `docker ps` and Portainer show *healthy*.
 - **SECURITY.md:** how to report a security problem privately.
