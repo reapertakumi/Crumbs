@@ -1349,4 +1349,5 @@ html[data-panels="tabs"] .home:not(.editing) .pst:not(.still):hover { background
 .pnl .add-chip:hover { background: var(--hover); }
 .pnl .add-chip.on { background: var(--fg); color: var(--bg); }
 /* Editing */
-.pnl.wobble { container-type: normal; overflow: visible; }
+.home.editing .home-col { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.drop-spot { margin: 0; padding: 14px 16px; border: 2px dashed var(--line); border-radius: 14px; color: var(--muted); font-size: 13px; text-align: center; }

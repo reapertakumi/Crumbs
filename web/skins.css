@@ -75,6 +75,19 @@ html[data-skin="classic"] .side-foot .menu { top: auto; bottom: calc(100% + 6px)
 .maker-more { border: 0; background: none; padding: 4px; color: var(--muted); font-size: 13px; cursor: pointer; }
 .maker-more:hover { color: var(--fg); }
 
+/* Wide screens: Home has a second column on the right (#home-side). Which panels are in it is up to you: edit Home and drag. */
+@media (min-width: 1200px) {
+  html:is([data-skin="google"], [data-skin="classic"]) .main.with-side { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto auto auto 1fr; align-items: start; }
+  html:is([data-skin="google"], [data-skin="classic"]) .main.with-side > * { grid-column: 1; }
+  html:is([data-skin="google"], [data-skin="classic"]) .main.with-side > #home-side { grid-column: 2; grid-row: 1 / span 5; padding: 14px 16px 16px 0; }
+  html:is([data-skin="google"], [data-skin="classic"]) .main.with-side > #home-top { padding-top: 16px; }
+  html:is([data-skin="google"], [data-skin="classic"]) .home-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; }
+  html:is([data-skin="google"], [data-skin="classic"]) .home-col { display: grid; gap: 16px; align-content: start; min-height: 160px; min-width: 0; border-radius: 20px; }
+  html:is([data-skin="google"], [data-skin="classic"]) .home-col.home-side { padding: 0 0 40px; }
+  html:is([data-skin="google"], [data-skin="classic"]) .col-empty { display: grid; place-items: center; margin: 0; min-height: 160px; padding: 16px; border: 2px dashed var(--line); border-radius: 20px; color: var(--muted); text-align: center; }
+  html:is([data-skin="google"], [data-skin="classic"]) .home-side { gap: 10px; }
+}
+
 /* ======================================================================
    STUDIO: a reading desk. Graphite neutrals, a quiet tinted sidebar,
    serif figures and headings, mono for hosts, counts and dates, cards
@@ -237,17 +250,8 @@ html[data-skin="google"] .menu { border-radius: 16px; background: var(--soft); }
 html[data-skin="google"] dialog { border-radius: 28px; }
 html[data-skin="google"] .modal-head h2, html[data-skin="google"] .ask h2 { font-weight: 400; font-size: 24px; }
 html[data-skin="google"] .auth-card { border: 0; border-radius: 28px; background: var(--bg); }
-/* Wide screens: Home has a second column on the right (#home-side). Which panels are in it is up to you: edit Home and drag. */
+/* In the side column, Google's own panels get more compact. */
 @media (min-width: 1200px) {
-  html[data-skin="google"] .main.with-side { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto auto auto 1fr; align-items: start; }
-  html[data-skin="google"] .main.with-side > * { grid-column: 1; }
-  html[data-skin="google"] .main.with-side > #home-side { grid-column: 2; grid-row: 1 / span 5; padding: 14px 16px 16px 0; }
-  html[data-skin="google"] .main.with-side > #home-top { padding-top: 16px; }
-  html[data-skin="google"] .home-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; }
-  html[data-skin="google"] .home-col { display: grid; gap: 16px; align-content: start; min-height: 160px; min-width: 0; border-radius: 20px; }
-  html[data-skin="google"] .home-col.home-side { padding: 0 0 40px; }
-  html[data-skin="google"] .col-empty { display: grid; place-items: center; margin: 0; min-height: 160px; padding: 16px; border: 2px dashed var(--line); border-radius: 20px; color: var(--muted); text-align: center; }
-  html[data-skin="google"] .home-side { gap: 10px; }
   html[data-skin="google"] .home-side .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0; }
   html[data-skin="google"] .home-side .panels { grid-template-columns: minmax(0, 1fr); }
   html[data-skin="google"] .home-side .stat { column-gap: 10px; padding: 12px 10px 12px 12px; }

@@ -1263,23 +1263,33 @@ function homeLayout() {
   const l = prefs.home || {};
   const ok = (list, known, def) => (Array.isArray(list) ? list.filter((x, i) => known[x] && list.indexOf(x) === i) : def.slice());
   const out = { tiles: ok(l.tiles, HOME_TILES, HOME_DEFAULT.tiles).slice(0, HOME_MAX_TILES), panels: ok(l.panels, HOME_PANELS, HOME_DEFAULT.panels) };
-  if (Array.isArray(l.side)) out.side = l.side.filter((x) => x !== 'crumbs' && out.panels.includes(x));
+  const side = homeSides()[prefs.skin];
+  if (Array.isArray(side)) out.side = side.filter((x) => x !== 'crumbs' && out.panels.includes(x));
   return out;
 }
-// On wide screens the Google style has a second column on the right of Home. l.side
-// says which panels are in it; until you move one, that's everything above the crumbs.
+// On wide screens Classic and Google have a second column on the right of Home. l.side
+// says which panels are in it. Until you move one, that's none in Classic and
+// everything above the crumbs in Google. Each style remembers its own.
 const SIDE_MQ = matchMedia('(min-width: 1200px)');
-const homeHasSide = () => prefs.skin === 'google' && SIDE_MQ.matches;
-SIDE_MQ.addEventListener('change', () => { if (prefs.skin === 'google') filterGrid(); });
+const sideSkin = () => prefs.skin === 'google' || prefs.skin === 'classic';
+const homeHasSide = () => sideSkin() && SIDE_MQ.matches;
+SIDE_MQ.addEventListener('change', () => { if (sideSkin()) filterGrid(); });
+const homeSides = () => prefs.home?.sides || (Array.isArray(prefs.home?.side) ? { google: prefs.home.side } : {}); // .side: before Classic had one
+function keepHome(l) {
+  const sides = { ...homeSides() };
+  if (l.side) sides[prefs.skin] = l.side; else delete sides[prefs.skin];
+  prefs.home = { tiles: l.tiles, panels: l.panels, sides };
+}
 function sidePanels(l) {
-  return l.side || l.panels.slice(0, Math.max(0, l.panels.indexOf('crumbs')));
+  return l.side || (prefs.skin === 'classic' ? [] : l.panels.slice(0, Math.max(0, l.panels.indexOf('crumbs'))));
 }
-// Adds a panel at the end: of the side column when there is one, of Home otherwise.
+// Adds a panel where you see it: in Google's side column, or right above the crumbs.
 function addPanel(l, id) {
-  if (!homeHasSide() || id === 'crumbs') l.panels.push(id);
-  else placeInHome(l, id, { ref: null, col: 'side' });
+  if (id !== 'crumbs' && homeHasSide() && prefs.skin === 'google') { placeInHome(l, id, { ref: null, col: 'side' }); return; }
+  const at = id === 'crumbs' ? -1 : l.panels.indexOf('crumbs');
+  l.panels.splice(at < 0 ? l.panels.length : at, 0, id);
 }
-function saveHome(l) { prefs.home = l; savePrefs(); filterGrid(); }
+function saveHome(l) { keepHome(l); savePrefs(); filterGrid(); }
 function addedSince(d) { const t = d.getTime() / 1000; return S.list.filter((b) => (b.created || 0) >= t).length; }
 
 // Shows or hides Home. Returns whether the crumbs grid shows too.
@@ -1329,10 +1339,16 @@ function layoutHome() {
       const mainCol = h('div', { class: 'home-col', 'data-col': 'main' }), sideCol = h('div', { class: 'home-col home-side', 'data-col': 'side' });
       placeBlocks(mainCol, main, l);
       placeBlocks(sideCol, l.panels.filter((p) => side.includes(p)), l);
+      dropSpots(mainCol, main);
       if (!main.length) mainCol.append(h('p', { class: 'col-empty', text: 'Drop panels here' }));
       if (!side.length) sideCol.append(h('p', { class: 'col-empty', text: 'Drop panels here to put them on the side' }));
       top.append(h('div', { class: 'home-cols' }, mainCol, sideCol));
-    } else placeBlocks(top, l.panels, l);
+    } else {
+      const col = h('div', { class: 'home-col' });
+      placeBlocks(col, l.panels, l);
+      dropSpots(col, l.panels);
+      top.append(col);
+    }
     top.append(addBar(l));
     $('#home-top').replaceChildren(top);
     $('#home-bottom').replaceChildren();
@@ -1351,6 +1367,14 @@ function layoutHome() {
   $('#home-bottom').replaceChildren(bottom);
   refocus();
   return at >= 0 || typed;
+}
+
+// While editing: marked places right above and below the crumbs, when no panel is there yet.
+function dropSpots(col, ids) {
+  const at = ids.indexOf('crumbs'), block = col.querySelector('[data-kind="panel"][data-id="crumbs"]');
+  if (at < 0 || !block) return;
+  if (at === 0) block.before(h('p', { class: 'drop-spot', 'data-spot': 'above', text: 'Drop panels here to show them above your crumbs' }));
+  if (at === ids.length - 1) block.after(h('p', { class: 'drop-spot', 'data-spot': 'below', text: 'Drop here for the very bottom, below all your crumbs' }));
 }
 
 // Full-width blocks (stats, crumbs) stand alone; the others share rows.
@@ -1428,7 +1452,7 @@ function addBar(l) {
     tiles.length && l.tiles.length >= HOME_MAX_TILES ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a stat' }),
       h('span', { class: 'muted small', text: `Up to ${HOME_MAX_TILES} stats. Remove one to add another.` })) : null,
     tiles.length && l.tiles.length < HOME_MAX_TILES ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a stat' }),
-      ...tiles.map((t) => chip(HOME_TILES[t].label, () => { l.tiles.push(t); if (!l.panels.includes('stats')) { l.panels.unshift('stats'); if (l.side) l.side.push('stats'); } saveHome(l); }))) : null);
+      ...tiles.map((t) => chip(HOME_TILES[t].label, () => { l.tiles.push(t); if (!l.panels.includes('stats')) { l.panels.unshift('stats'); if (l.side && prefs.skin === 'google') l.side.push('stats'); } saveHome(l); }))) : null);
 }
 
 function homeBlock(id, l) {
@@ -1601,7 +1625,7 @@ function headerHas(id) { const l = headerLayout(); return ZONES.some((z) => l[z]
 function withoutItem(l, id) { for (const z of ZONES) l[z] = l[z].filter((x) => x !== id); return l; }
 function saveLayouts(header, home) {
   if (header) prefs.header = header;
-  if (home) prefs.home = home;
+  if (home) keepHome(home);
   savePrefs();
   layoutHeader();
   filterGrid();
@@ -1678,16 +1702,22 @@ function homeDrop(x, y) {
   const under = document.elementFromPoint(x, y);
   const home = under?.closest('#home-top .home.editing');
   if (!home) return null;
-  const box = under.closest('[data-col]'), col = box?.dataset.col;
+  const box = under.closest('[data-col]'), col = box?.dataset.col || (homeHasSide() ? 'main' : undefined);
+  const spot = under.closest('[data-spot]');
+  if (spot) return { ref: 'crumbs', after: spot.dataset.spot === 'below', col, el: spot, spot: true };
   let p = under.closest('[data-kind="panel"]');
   if (!p && box) { // a gap or the space below: the nearest panel of that column
     const off = (el) => { const r = el.getBoundingClientRect(); return Math.max(r.top - y, y - r.bottom, 0) + Math.max(r.left - x, x - r.right, 0); };
     p = [...box.querySelectorAll('[data-kind="panel"]')].sort((a, b) => off(a) - off(b))[0];
   }
+  // On the crumbs, or in the empty space under them, means above them: below is the end of
+  // a long page, where a panel seems gone. There's a marked spot for that.
+  const crumbs = home.querySelector('[data-kind="panel"][data-id="crumbs"]');
+  if (crumbs && (p === crumbs || (!p && col !== 'side'))) return { ref: 'crumbs', after: false, col, el: crumbs };
   if (!p) return { ref: null, after: true, col, el: box || home };
   const r = p.getBoundingClientRect();
   // Next to each other in a row: left or right half. Everything else: upper or lower half.
-  const alone = col === 'side' || p.dataset.id === 'stats' || p.dataset.id === 'crumbs';
+  const alone = col === 'side' || p.dataset.id === 'stats';
   const after = r.height < 120 && !alone ? x > r.left + r.width / 2 : y > r.top + r.height / 2;
   return { ref: p.dataset.id, after, col, el: p };
 }
@@ -1709,7 +1739,7 @@ function placeInHome(l, panel, hd) {
 function markDrop(hd) {
   document.querySelectorAll('.drop-before, .drop-after, .drop-zone').forEach((x) => x.classList.remove('drop-before', 'drop-after', 'drop-zone'));
   if (!hd) return;
-  if (hd.ref) hd.el.classList.add(hd.after ? 'drop-after' : 'drop-before');
+  if (hd.ref && !hd.spot) hd.el.classList.add(hd.after ? 'drop-after' : 'drop-before');
   else hd.el.classList.add('drop-zone');
 }
 

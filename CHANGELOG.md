@@ -3,11 +3,12 @@
 ## Unreleased
 
 - **App styles** (Settings → Appearance): Classic (the default) and Studio stay, and two are new, each with its own colors for day and night:
-  - **Classic** has a new layout: the profile is at the bottom of the side menu, a solid Add button is at the far right of the header, the search bar grows wide when you click it, and folders and tags are made right in the side menu.
+  - **Classic** has a new layout: the profile is at the bottom of the side menu, a solid Add button is at the far right of the header, the search bar grows wide when you click it, and folders and tags are made right in the side menu. Edit Home to drag panels into a column on the right.
   - **Google**: a side menu, tonal surfaces, a wide search bar and Google Sans. On wide screens Home has a side column; edit Home to drag panels between it, the top and the bottom.
   - **Dashboard**: tabs and folders in the header, a short list of what needs attention, and one-click folder buttons in Uncategorized.
   - Media, Bold, Editorial and Soft are gone; accounts using one go back to Classic.
 - **Home panels** have four looks: Quiet, Pictures, Overview and Tabs. Pick one in Settings → Appearance, or while editing Home; each app style remembers its own.
+- Editing Home: a panel dropped on the crumbs goes above them, not to the end of the page. Below has its own marked spot.
 - Side menu: switching between Folders and Tags no longer makes it jump.
 - **Live demo** on GitHub Pages: the real app with sample crumbs, running entirely in your browser.
 - **Health check:** `GET /healthz` and a Docker `HEALTHCHECK`, so `docker ps` and Portainer show *healthy*.
