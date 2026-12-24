@@ -107,7 +107,7 @@ function writeStore(key, val) {
 }
 
 // App styles and the colors they come with (Classic and Studio use the ones you picked).
-const SKINS = { classic: '', studio: '', google: 'google', dashboard: 'carbon' };
+const SKINS = { classic: '', new: '', studio: '', google: 'google', dashboard: 'carbon' };
 const PALETTES_GONE = ['ink', 'grove', 'blush', 'notebook', 'graphite', 'indigo', 'harbor'];
 const prefs = Object.assign(
   {
@@ -659,8 +659,8 @@ function showShortcuts() { openSettings('shortcuts'); }
 function runAction(name) {
   switch (name) {
     case 'add-bookmark': return openEditor();
-    case 'add-folder': return openFolderDialog(null, S.view > 0 ? S.view : null);
-    case 'add-tag': return addTag();
+    case 'add-folder': return makeInSide() ? startMaker('folder', S.view > 0 ? S.view : 0) : openFolderDialog(null, S.view > 0 ? S.view : null);
+    case 'add-tag': return makeInSide() ? startMaker('tag') : addTag();
     case 'add-smart': return openSmartDialog(null);
     case 'admin': return openAdmin();
     case 'profile': return openProfile();
@@ -1575,6 +1575,16 @@ function headerLayout() {
   if (!seen.has('me')) out.right.push('me'); // the profile menu (and Settings) is always reachable
   return out;
 }
+// How the header shows it. In the New style the profile sits at the bottom of the
+// side menu and Add is always the last thing on the right.
+function shownHeader() {
+  const l = headerLayout();
+  if (prefs.skin !== 'new') return l;
+  const add = headerHas('add');
+  withoutItem(withoutItem(l, 'me'), 'add');
+  if (add) l.right.push('add');
+  return l;
+}
 function headerHas(id) { const l = headerLayout(); return ZONES.some((z) => l[z].includes(id)); }
 function withoutItem(l, id) { for (const z of ZONES) l[z] = l[z].filter((x) => x !== id); return l; }
 function saveLayouts(header, home) {
@@ -1594,7 +1604,7 @@ function addToHeader(id) {
 
 function layoutHeader() {
   if (hdrDragging) return;
-  const l = headerLayout();
+  const l = shownHeader(), inSide = prefs.skin === 'new';
   const top = $('#top');
   top.classList.toggle('hedit', homeEdit);
   const placed = new Set();
@@ -1602,11 +1612,15 @@ function layoutHeader() {
     const zone = top.querySelector(`.hzone[data-zone="${z}"]`);
     for (const id of l[z]) { zone.append(document.querySelector(`[data-hitem="${id}"]`)); placed.add(id); }
   }
+  $('#side-foot').hidden = !inSide;
+  $('#sidebar').classList.toggle('add-in-header', inSide && placed.has('add'));
+  if (inSide) { $('#side-foot').prepend($('#me-wrap')); placed.add('me'); }
   for (const id of Object.keys(HEADER_ITEMS)) if (!placed.has(id)) $('#h-parked').append(document.querySelector(`[data-hitem="${id}"]`));
   for (const el of document.querySelectorAll('[data-hitem]')) {
     el.querySelector(':scope > .edit-x')?.remove();
-    el.classList.toggle('hitem-edit', homeEdit);
-    if (!homeEdit) continue;
+    const fixed = inSide && el.dataset.hitem === 'me';
+    el.classList.toggle('hitem-edit', homeEdit && !fixed);
+    if (!homeEdit || fixed) { if (fixed) el.removeAttribute('title'); continue; }
     el.title = el.dataset.hitem === 'me' ? 'Profile: drag to move (it stays in the header)' : `${HEADER_ITEMS[el.dataset.hitem]}: drag to move`;
     if (el.dataset.hitem === 'me') continue;
     el.append(h('button', { type: 'button', class: 'edit-x', title: 'Remove from the header', 'aria-label': 'Remove from the header', onclick: (e) => {
@@ -1642,6 +1656,7 @@ function headerDrop(x, y) {
 function placeInHeader(l, id, hd) {
   withoutItem(l, id);
   const list = l[hd.zone];
+  if (hd.ref === 'add' && prefs.skin === 'new') hd = { ...hd, ref: null }; // Add stays last
   const i = hd.ref ? list.indexOf(hd.ref) : -1;
   if (i < 0) list.push(id); else list.splice(i + (hd.after ? 1 : 0), 0, id);
   return l;
@@ -2454,6 +2469,8 @@ function allTags() {
 
 let lastSideTab = null;
 function renderTree() {
+  if (maker && (!makeInSide() || (maker.parent && !S.fmap.has(maker.parent)))) maker = null;
+  const typing = maker?.el.contains(document.activeElement) ? document.activeElement : null;
   const tabsIn = new Map();
   for (const b of sorted(S.list)) {
     const key = b.folderId && S.fmap.has(b.folderId) ? b.folderId : 0;
@@ -2495,11 +2512,12 @@ function renderTree() {
   lastSideTab = tab;
   parts.push(tabsEl);
 
+  if (makeInSide()) parts.push(maker && !maker.parent && maker.kind === (tab === 'tags' ? 'tag' : 'folder') ? maker.el : makerRow(tab));
   if (tab === 'folders') {
     parts.push(...top);
-    if (!top.length) parts.push(h('div', { class: 'tree-empty', text: 'No folders yet. Use “Add”.' }));
+    if (makeInSide()) { /* the New row says it all */ } else if (!top.length) parts.push(h('div', { class: 'tree-empty', text: 'No folders yet. Use “Add”.' }));
   } else {
-    if (!tags.length) parts.push(h('div', { class: 'tree-empty', text: 'No tags yet. Use “Add”, or give a crumb a tag.' }));
+    if (!tags.length && !makeInSide()) parts.push(h('div', { class: 'tree-empty', text: 'No tags yet. Use “Add”, or give a crumb a tag.' }));
     for (const [t, n] of tags) {
       const row = h('div', { class: 'ti tagrow' + (S.view === 'tag:' + t ? ' active' : '') },
         h('span', { class: 'twisty none' }),
@@ -2518,6 +2536,73 @@ function renderTree() {
   $('#tree-top').replaceChildren(...parts.slice(0, cut).filter(Boolean));
   $('#tree').replaceChildren(...parts.slice(cut).filter(Boolean));
   $('#tag-list').replaceChildren(...tags.map(([t]) => h('option', { value: t })));
+  if (typing?.isConnected) typing.focus();
+}
+
+// ---- New style: folders and tags are made right in the side menu ----
+// A "New folder" / "New tag" row on top of the list turns into a name field with
+// colors. Enter saves, Esc cancels.
+let maker = null; // { kind, parent, color, el }
+function makeInSide() { return prefs.skin === 'new'; }
+function makerRow(tab) {
+  const kind = tab === 'tags' ? 'tag' : 'folder';
+  return h('div', { class: 'ti new-row' },
+    h('span', { class: 'twisty none' }), icon('plus', 'ico'),
+    h('button', { type: 'button', class: 'label', text: `New ${kind}`, onclick: () => startMaker(kind) }));
+}
+function stopMaker() { maker = null; renderTree(); }
+function startMaker(kind, parent = 0) {
+  const m = { kind, parent: S.fmap.has(parent) ? parent : 0, color: '' };
+  const input = h('input', { type: 'text', maxlength: kind === 'tag' ? '200' : '100', autocomplete: 'off',
+    placeholder: kind === 'tag' ? 'Tag name, or several, with commas' : 'Folder name', 'aria-label': kind === 'tag' ? 'Tag names' : 'Folder name' });
+  const mark = h('span', { class: 'maker-ico' }), colors = h('div', { class: 'swatches' });
+  const err = h('p', { class: 'maker-err', role: 'alert', hidden: true });
+  const save = h('button', { type: 'submit', class: 'btn primary', text: 'Create' });
+  const look = () => {
+    mark.replaceChildren(kind === 'tag' ? icon('tag', 'ico') : folderIcon({ color: m.color }));
+    if (m.color) mark.firstChild.style.setProperty('color', m.color);
+    colors.replaceChildren(...colorRow(m.color, (c) => { m.color = c; look(); input.focus(); }));
+  };
+  look();
+  m.el = h('form', { class: 'maker', novalidate: true, 'aria-label': `New ${kind}`,
+    onsubmit: async (e) => {
+      e.preventDefault();
+      const names = kind === 'tag' ? [...new Set(input.value.split(',').map((t) => t.trim().replace(/^#/, '').toLowerCase()).filter(Boolean))] : [input.value.trim()].filter(Boolean);
+      if (!names.length) { input.focus(); return; }
+      const long = kind === 'tag' && names.find((t) => t.length > 40);
+      if (long) { err.textContent = 'A tag can have up to 40 characters.'; err.hidden = false; return; }
+      save.disabled = true;
+      err.hidden = true;
+      try {
+        if (kind === 'folder') await api('POST', '/api/folders', { name: names[0], parentId: m.parent || null, color: m.color, icon: '' });
+        else for (const t of names) await api('POST', '/api/tags', { add: t, color: m.color });
+        if (maker === m) maker = null;
+        await loadBookmarks();
+        toast(kind === 'folder' ? 'Folder added' : names.length > 1 ? `${names.length} tags added` : `Tag #${names[0]} added`);
+      } catch (ex) { err.textContent = ex.message; err.hidden = false; } finally { save.disabled = false; }
+    },
+    onkeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stopMaker(); } } },
+  h('div', { class: 'maker-name' }, mark, input), colors, err,
+  h('div', { class: 'maker-row' },
+    kind === 'folder' ? h('button', { type: 'button', class: 'maker-more', text: 'More…', title: 'Choose an icon or another place', onclick: () => {
+      const name = input.value;
+      stopMaker();
+      openFolderDialog(null, m.parent || null);
+      field(fform, 'name').value = name;
+      fd.color = m.color;
+      renderFolderLook();
+    } }) : null,
+    h('span', { class: 'spacer' }),
+    h('button', { type: 'button', class: 'btn', text: 'Cancel', onclick: stopMaker }), save));
+  maker = m;
+  prefs.sideTab = kind === 'tag' ? 'tags' : 'folders';
+  savePrefs();
+  for (let p = m.parent; p; p = S.fmap.get(p)?.parentId || 0) treeState.open.add(p);
+  saveTree();
+  if (!document.body.classList.contains('side-open')) setSidebar(true);
+  renderTree();
+  input.focus();
+  m.el.scrollIntoView({ block: 'nearest' });
 }
 
 function tagIcon(t) {
@@ -2607,13 +2692,13 @@ function folderNode(f, depth, tabsIn) {
     h('button', { type: 'button', class: 'label', text: f.name, title: folderPath(f.id), onclick: () => selectView(f.id) }),
     h('span', { class: 'count', text: String(S.totals.get(f.id) || 0) }),
     h('span', { class: 'acts' },
-      actBtn('plus', 'New folder inside', () => openFolderDialog(null, f.id)),
+      actBtn('plus', 'New folder inside', () => (makeInSide() ? startMaker('folder', f.id) : openFolderDialog(null, f.id))),
       actBtn('edit', 'Edit folder', () => openFolderDialog(f))));
   folderDrag(row, f);
 
   // A folder's crumb rows are built when it is first opened, not for every
   // closed folder on every redraw (that was slow with thousands of crumbs).
-  const inner = h('div', { class: 'inner' }, ...subs.map((s) => folderNode(s, depth + 1, tabsIn)));
+  const inner = h('div', { class: 'inner' }, maker?.kind === 'folder' && maker.parent === f.id ? maker.el : null, ...subs.map((s) => folderNode(s, depth + 1, tabsIn)));
   let filled = false;
   const fillTabs = () => { if (!filled) { filled = true; inner.append(...tabs.map((b) => tabRow(b, depth + 1))); } };
   if (!collapsed) fillTabs();
@@ -4357,7 +4442,7 @@ for (const [id, key] of SEGMENTS) {
     prefs[key] = b.dataset.v;
     savePrefs();
     applyPrefs();
-    if (key === 'skin') filterGrid();
+    if (key === 'skin') { layoutHeader(); renderTree(); filterGrid(); }
     renderSettings();
   });
 }
