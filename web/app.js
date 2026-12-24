@@ -107,7 +107,7 @@ function writeStore(key, val) {
 }
 
 // App styles and the colors they come with (Classic and Studio use the ones you picked).
-const SKINS = { classic: '', new: '', studio: '', google: 'google', dashboard: 'carbon' };
+const SKINS = { classic: '', studio: '', google: 'google', dashboard: 'carbon' };
 const PALETTES_GONE = ['ink', 'grove', 'blush', 'notebook', 'graphite', 'indigo', 'harbor'];
 const prefs = Object.assign(
   {
@@ -1575,11 +1575,11 @@ function headerLayout() {
   if (!seen.has('me')) out.right.push('me'); // the profile menu (and Settings) is always reachable
   return out;
 }
-// How the header shows it. In the New style the profile sits at the bottom of the
+// How the header shows it. In the Classic style the profile sits at the bottom of the
 // side menu and Add is always the last thing on the right.
 function shownHeader() {
   const l = headerLayout();
-  if (prefs.skin !== 'new') return l;
+  if (prefs.skin !== 'classic') return l;
   const add = headerHas('add');
   withoutItem(withoutItem(l, 'me'), 'add');
   if (add) l.right.push('add');
@@ -1604,7 +1604,7 @@ function addToHeader(id) {
 
 function layoutHeader() {
   if (hdrDragging) return;
-  const l = shownHeader(), inSide = prefs.skin === 'new';
+  const l = shownHeader(), inSide = prefs.skin === 'classic';
   const top = $('#top');
   top.classList.toggle('hedit', homeEdit);
   const placed = new Set();
@@ -1656,7 +1656,7 @@ function headerDrop(x, y) {
 function placeInHeader(l, id, hd) {
   withoutItem(l, id);
   const list = l[hd.zone];
-  if (hd.ref === 'add' && prefs.skin === 'new') hd = { ...hd, ref: null }; // Add stays last
+  if (hd.ref === 'add' && prefs.skin === 'classic') hd = { ...hd, ref: null }; // Add stays last
   const i = hd.ref ? list.indexOf(hd.ref) : -1;
   if (i < 0) list.push(id); else list.splice(i + (hd.after ? 1 : 0), 0, id);
   return l;
@@ -2539,11 +2539,11 @@ function renderTree() {
   if (typing?.isConnected) typing.focus();
 }
 
-// ---- New style: folders and tags are made right in the side menu ----
+// ---- Classic style: folders and tags are made right in the side menu ----
 // A "New folder" / "New tag" row on top of the list turns into a name field with
 // colors. Enter saves, Esc cancels.
 let maker = null; // { kind, parent, color, el }
-function makeInSide() { return prefs.skin === 'new'; }
+function makeInSide() { return prefs.skin === 'classic'; }
 function makerRow(tab) {
   const kind = tab === 'tags' ? 'tag' : 'folder';
   return h('div', { class: 'ti new-row' },

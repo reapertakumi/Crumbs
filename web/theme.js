@@ -4,7 +4,7 @@ try {
   var r = document.documentElement;
   if (p.theme === 'light' || p.theme === 'dark') r.dataset.theme = p.theme;
   // Same rules as applyPrefs() in app.js.
-  var skin = ['new', 'studio', 'google', 'dashboard'].indexOf(p.skin) >= 0 ? p.skin : 'classic', pal = p.palette || 'midnight';
+  var skin = ['studio', 'google', 'dashboard'].indexOf(p.skin) >= 0 ? p.skin : 'classic', pal = p.palette || 'midnight';
   if (['ink', 'grove', 'blush', 'notebook', 'graphite', 'indigo', 'harbor'].indexOf(pal) >= 0) pal = skin === 'google' ? 'google' : skin === 'dashboard' ? 'carbon' : 'midnight';
   if (pal !== 'mono') r.dataset.palette = pal;
   if (p.theme === 'dark' || (p.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) r.setAttribute('data-dark', '');

@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- **App styles** (Settings → Appearance): Classic (the default) and Studio stay, and three are new; Google and Dashboard come with their own colors for day and night:
-  - **New**: Classic with the profile at the bottom of the side menu, a solid Add button at the far right of the header, and folders and tags made right in the side menu.
+- **App styles** (Settings → Appearance): Classic (the default) and Studio stay, and two are new, each with its own colors for day and night:
+  - **Classic** has a new layout: the profile is at the bottom of the side menu, a solid Add button is at the far right of the header, the search bar grows wide when you click it, and folders and tags are made right in the side menu.
   - **Google**: a side menu, tonal surfaces, a wide search bar and Google Sans. On wide screens Home has a side column; edit Home to drag panels between it, the top and the bottom.
   - **Dashboard**: tabs and folders in the header, a short list of what needs attention, and one-click folder buttons in Uncategorized.
   - Media, Bold, Editorial and Soft are gone; accounts using one go back to Classic.

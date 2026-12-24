@@ -1,6 +1,6 @@
 /* ==========================================================================
-   App styles (Settings → App style): Classic, New, Studio, Google and Dashboard.
-   Classic is style.css alone; each style below applies while
+   App styles (Settings → App style): Classic, Studio, Google and Dashboard.
+   style.css is the base; each style below applies while
    <html data-skin="…"> says so. Studio and Google keep the side menu, Dashboard has
    tabs in the header (built by skins.js, like its to-do list and folder
    buttons). Grid and Gallery get the full card treatment; List and Compact
@@ -12,45 +12,51 @@
 }
 
 /* ======================================================================
-   NEW: Classic, rearranged. Same colors, cards and side menu highlight; the
+   CLASSIC: the default. The base colors, cards and side menu highlight; the
    profile sits at the bottom of the side menu, Add is Studio's solid button
    at the far right of the header, the other header buttons are quiet, and
    folders and tags are made right in the side menu (startMaker in app.js).
    ====================================================================== */
-html[data-skin="new"] { --r-sm: 8px; --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace; }
+html[data-skin="classic"] { --r-sm: 8px; --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace; }
 /* Buttons */
-html[data-skin="new"] .btn { border-radius: var(--r-sm); font-weight: 500; }
-html[data-skin="new"] :is(.btn.primary, .side-add > .btn) { background: var(--fg); color: var(--bg); border-color: var(--fg); box-shadow: none; }
-html[data-skin="new"] :is(.btn.primary, .side-add > .btn):hover, html[data-skin="new"] .dd.open > .btn.primary { background: var(--fg); opacity: .88; }
-html[data-skin="new"] .side-add > .btn { height: 36px; font-weight: 500; }
-html[data-skin="new"] .hzone > [data-hitem] > :is(.btn, .icon-btn) { height: 36px; border-radius: var(--r-sm); }
-html[data-skin="new"] .hzone > [data-hitem] > .icon-btn { width: 36px; }
-html[data-skin="new"] .hzone > [data-hitem] > .btn:not(.primary) { border-color: transparent; background: none; box-shadow: none; }
-html[data-skin="new"] .hzone > [data-hitem] > .btn:not(.primary):hover, html[data-skin="new"] .hzone > .dd.open > :is(.btn:not(.primary), .icon-btn) { background: var(--hover); }
-html[data-skin="new"] .top-right { gap: 4px; }
-html[data-skin="new"] .top-right > [data-hitem="add"] { margin-left: 8px; }
-html[data-skin="new"] .top-right > [data-hitem="add"] > .menu { left: auto; right: 0; transform-origin: top right; }
-html[data-skin="new"] .search #q { height: 36px; border-radius: var(--r-sm); }
-@media (min-width: 1000px) { html[data-skin="new"] .search:not(.open) { width: 340px; } }
-html[data-skin="new"] .edit-banner .btn.primary { background: var(--bg); color: var(--fg); border-color: var(--bg); }
+html[data-skin="classic"] .btn { border-radius: var(--r-sm); font-weight: 500; }
+html[data-skin="classic"] :is(.btn.primary, .side-add > .btn) { background: var(--fg); color: var(--bg); border-color: var(--fg); box-shadow: none; }
+html[data-skin="classic"] :is(.btn.primary, .side-add > .btn):hover, html[data-skin="classic"] .dd.open > .btn.primary { background: var(--fg); opacity: .88; }
+html[data-skin="classic"] .side-add > .btn { height: 36px; font-weight: 500; }
+html[data-skin="classic"] .hzone > [data-hitem] > :is(.btn, .icon-btn) { height: 36px; border-radius: var(--r-sm); }
+html[data-skin="classic"] .hzone > [data-hitem] > .icon-btn { width: 36px; }
+html[data-skin="classic"] .hzone > [data-hitem] > .btn:not(.primary) { border-color: transparent; background: none; box-shadow: none; }
+html[data-skin="classic"] .hzone > [data-hitem] > .btn:not(.primary):hover, html[data-skin="classic"] .hzone > .dd.open > :is(.btn:not(.primary), .icon-btn) { background: var(--hover); }
+html[data-skin="classic"] .top-right { gap: 4px; }
+html[data-skin="classic"] .top-right > [data-hitem="add"] { margin-left: 8px; }
+html[data-skin="classic"] .top-right > [data-hitem="add"] > .menu { left: auto; right: 0; transform-origin: top right; }
+html[data-skin="classic"] .search #q { height: 36px; border-radius: var(--r-sm); }
+/* A short box that grows wide when you click it. */
+@media (min-width: 1200px) { html[data-skin="classic"] .search.open { width: min(680px, 100vw - 760px); } }
+@media (min-width: 821px) and (max-width: 1199px) { /* no room in between: it covers the header while you type */
+  html[data-skin="classic"] .search.open { width: 240px; }
+  html[data-skin="classic"] .top:has(#q:focus) .search { position: absolute; left: 16px; right: 16px; width: auto; z-index: 2; }
+  html[data-skin="classic"] .top:has(#q:focus) :is(.top-left, .top-right) { visibility: hidden; }
+}
+html[data-skin="classic"] .edit-banner .btn.primary { background: var(--bg); color: var(--fg); border-color: var(--bg); }
 /* Side menu: Studio's type, Classic's highlight */
-html[data-skin="new"] .sidebar.add-in-header .side-actions { display: none; }
-html[data-skin="new"] .sidebar.add-in-header .side-scroll { padding-top: 8px; }
-html[data-skin="new"] .ti { min-height: 32px; font-size: 14px; }
-html[data-skin="new"] .ti.active { font-weight: 500; }
-html[data-skin="new"] :is(.ti, .side-tabs) .count { font-family: var(--mono); font-size: 11px; }
-html[data-skin="new"] .side-tabs button { font-weight: 500; }
+html[data-skin="classic"] .sidebar.add-in-header .side-actions { display: none; }
+html[data-skin="classic"] .sidebar.add-in-header .side-scroll { padding-top: 8px; }
+html[data-skin="classic"] .ti { min-height: 32px; font-size: 14px; }
+html[data-skin="classic"] .ti.active { font-weight: 500; }
+html[data-skin="classic"] :is(.ti, .side-tabs) .count { font-family: var(--mono); font-size: 11px; }
+html[data-skin="classic"] .side-tabs button { font-weight: 500; }
 /* Profile */
-html[data-skin="new"] .side-foot:not([hidden]) { display: flex; align-items: center; gap: 4px; padding: 8px; border-top: 1px solid var(--line); }
-html[data-skin="new"] .side-foot > .icon-btn { flex: none; border-radius: var(--r-sm); }
-html[data-skin="new"] .side-foot #me-wrap { flex: 1; min-width: 0; }
-html[data-skin="new"] .side-foot #me-dd { flex: 1; min-width: 0; position: static; }
-html[data-skin="new"] .side-foot { position: relative; }
-html[data-skin="new"] .side-foot .me-btn { flex-direction: row-reverse; justify-content: flex-end; width: 100%; height: 44px; padding: 0 8px; border-radius: var(--r-sm); position: relative; }
-html[data-skin="new"] .side-foot .me-name { display: block; flex: 1; min-width: 0; max-width: none; text-align: left; font-weight: 500; }
-html[data-skin="new"] .side-foot .avatar { --s: 30px; }
-html[data-skin="new"] .side-foot #undo-dd { position: static; }
-html[data-skin="new"] .side-foot .menu { top: auto; bottom: calc(100% + 6px); left: 8px; right: 8px; min-width: 0; width: auto; max-width: none; transform-origin: bottom left; }
+html[data-skin="classic"] .side-foot:not([hidden]) { display: flex; align-items: center; gap: 4px; padding: 8px; border-top: 1px solid var(--line); }
+html[data-skin="classic"] .side-foot > .icon-btn { flex: none; border-radius: var(--r-sm); }
+html[data-skin="classic"] .side-foot #me-wrap { flex: 1; min-width: 0; }
+html[data-skin="classic"] .side-foot #me-dd { flex: 1; min-width: 0; position: static; }
+html[data-skin="classic"] .side-foot { position: relative; }
+html[data-skin="classic"] .side-foot .me-btn { flex-direction: row-reverse; justify-content: flex-end; width: 100%; height: 44px; padding: 0 8px; border-radius: var(--r-sm); position: relative; }
+html[data-skin="classic"] .side-foot .me-name { display: block; flex: 1; min-width: 0; max-width: none; text-align: left; font-weight: 500; }
+html[data-skin="classic"] .side-foot .avatar { --s: 30px; }
+html[data-skin="classic"] .side-foot #undo-dd { position: static; }
+html[data-skin="classic"] .side-foot .menu { top: auto; bottom: calc(100% + 6px); left: 8px; right: 8px; min-width: 0; width: auto; max-width: none; transform-origin: bottom left; }
 /* Making folders and tags */
 .new-row { color: var(--muted); }
 .new-row:hover { color: var(--fg); }
