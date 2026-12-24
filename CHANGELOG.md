@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **App styles** (Settings → Appearance) are now Classic, Studio and the new **Google**: tonal surfaces, a wide search bar,
+  Google Sans and its own colors for day and night. Media, Bold, Editorial and Soft are gone; accounts using one go back to Classic.
 - **Live demo** on GitHub Pages: the real app with sample crumbs, running entirely in your browser.
 - **Health check:** `GET /healthz` and a Docker `HEALTHCHECK`, so `docker ps` and Portainer show *healthy*.
 - **SECURITY.md:** how to report a security problem privately.

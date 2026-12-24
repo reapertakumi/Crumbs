@@ -643,14 +643,14 @@ func TestPageCopyRespectsStorageLimit(t *testing.T) {
 func TestPrefsFollowTheAccount(t *testing.T) {
 	ts := newTestServer(t)
 	_, alice, _ := ts.setup()
-	alice.must("PUT", "/api/me/prefs", map[string]any{"skin": "bold", "theme": "dark"}, nil)
+	alice.must("PUT", "/api/me/prefs", map[string]any{"skin": "studio", "theme": "dark"}, nil)
 	other := ts.newClient("alice-phone")
 	other.must("POST", "/api/login", map[string]string{"username": "alice", "password": "alice-pass"}, nil)
 	var l struct {
 		Prefs map[string]any `json:"prefs"`
 	}
 	other.must("GET", "/api/bookmarks", nil, &l)
-	if l.Prefs["skin"] != "bold" || l.Prefs["theme"] != "dark" {
+	if l.Prefs["skin"] != "studio" || l.Prefs["theme"] != "dark" {
 		t.Fatalf("prefs on the second device: %+v", l.Prefs)
 	}
 	if code := alice.do("PUT", "/api/me/prefs", []int{1, 2}, nil); code != http.StatusBadRequest {

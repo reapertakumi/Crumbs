@@ -48,6 +48,8 @@
 :root[data-palette="rose"][data-dark] { --bg: #1c1114; --fg: #f3dfe3; --muted: #b08b93; --line: #3a252a; --soft: #24161a; --hover: #2d1c21; color-scheme: dark; }
 :root[data-palette="midnight"] { --bg: #f3f1fa; --fg: #282a36; --muted: #6c6a85; --line: #dedaf0; --soft: #ebe8f6; --hover: #e2def2; color-scheme: light; }
 :root[data-palette="midnight"][data-dark] { --bg: #1e1f29; --fg: #f8f8f2; --muted: #9b9cb8; --line: #353747; --soft: #282a36; --hover: #313343; color-scheme: dark; }
+:root[data-palette="google"] { --bg: #fff; --fg: #1f1f1f; --muted: #5f6368; --line: #dde3ea; --soft: #f0f4f9; --hover: #e4eaf1; --accent: #0b57d0; --accent-fg: #fff; color-scheme: light; }
+:root[data-palette="google"][data-dark] { --bg: #131314; --fg: #e3e3e3; --muted: #9aa0a6; --line: #37393b; --soft: #1e1f20; --hover: #2d2f31; --accent: #a8c7fa; --accent-fg: #062e6f; color-scheme: dark; }
 /* More color themes (day / night). Some bring their own accent color. */
 :root[data-palette="matcha"] { --bg: #f2f4ea; --fg: #2c3a22; --muted: #6d7a5c; --line: #dbe2cb; --soft: #e9eddc; --hover: #e1e7d1; --accent: #5c7d3a; --accent-fg: #fff; color-scheme: light; }
 :root[data-palette="matcha"][data-dark] { --bg: #151a11; --fg: #e4ecd6; --muted: #97a585; --line: #2a3322; --soft: #1b2216; --hover: #232b1d; --accent: #a3c47a; --accent-fg: #000; color-scheme: dark; }

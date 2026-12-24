@@ -106,6 +106,7 @@ function writeStore(key, val) {
   try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* storage blocked */ }
 }
 
+const SKINS = ['classic', 'studio', 'google'];
 const prefs = Object.assign(
   {
     theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
@@ -183,7 +184,8 @@ function applyPrefs() {
   root.style.setProperty('--card-min', px + 'px');
   root.dataset.size = px < 210 ? 's' : px > 300 ? 'l' : 'm';
   root.dataset.layout = prefs.layout;
-  root.dataset.skin = prefs.skin || 'classic';
+  if (!SKINS.includes(prefs.skin)) prefs.skin = 'classic'; // a style that no longer exists
+  root.dataset.skin = prefs.skin;
   root.toggleAttribute('data-calm', !!prefs.reduceMotion);
   const img = prefs.bg === 'image' ? readBgImage() : '';
   root.dataset.bg = prefs.bg === 'image' && !img ? 'plain' : prefs.bg;
@@ -4265,6 +4267,11 @@ for (const [id, key] of SEGMENTS) {
     if (!b) return;
     if (key === 'bg' && b.dataset.v === 'image' && !readBgImage()) { $('#bg-file').click(); return; }
     if (key === 'size') prefs.scale = SIZE_PRESETS[b.dataset.v];
+    if (key === 'skin' && b.dataset.v !== prefs.skin) {
+      // Google comes with its own colors; the ones from before return with the next style.
+      if (b.dataset.v === 'google') { prefs.paletteBefore = prefs.palette; prefs.palette = 'google'; }
+      else if (prefs.palette === 'google') prefs.palette = prefs.paletteBefore && prefs.paletteBefore !== 'google' ? prefs.paletteBefore : 'midnight';
+    }
     prefs[key] = b.dataset.v;
     savePrefs();
     applyPrefs();
