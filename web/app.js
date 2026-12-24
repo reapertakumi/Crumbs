@@ -1285,6 +1285,7 @@ function addedSince(d) { const t = d.getTime() / 1000; return S.list.filter((b) 
 // Shows or hides Home. Returns whether the crumbs grid shows too.
 function layoutHome() {
   const l = homeLayout();
+  document.documentElement.dataset.panels = panelLook();
   const typed = !!S.q.trim();
   // Words typed in Home's own search panel keep Home on screen, results below it.
   const on = S.view === null && (!typed || (searchFrom === 'home' && l.panels.includes('h-search')));
@@ -1354,6 +1355,8 @@ function layoutHome() {
 
 // Full-width blocks (stats, crumbs) stand alone; the others share rows.
 function placeBlocks(into, ids, l) {
+  const look = panelLook();
+  if (look !== 'original') return placeLook(into, ids, l, look);
   let row = null;
   for (const id of ids) {
     const el = homeBlock(id, l);
@@ -1414,7 +1417,10 @@ function addBar(l) {
   const panels = Object.keys(HOME_PANELS).filter((p) => !l.panels.includes(p));
   const tiles = Object.keys(HOME_TILES).filter((t) => !l.tiles.includes(t));
   const missing = Object.keys(HEADER_PANEL).filter((id) => !headerHas(id));
+  const look = panelLook();
   return h('div', { class: 'add-bar' },
+    h('div', { class: 'add-group' }, h('strong', { text: 'Panel look' }),
+      ...looksHere().map((k) => h('button', { type: 'button', class: 'add-chip' + (k === look ? ' on' : ''), 'aria-pressed': String(k === look), text: PANEL_LOOKS[k], onclick: () => setPanelLook(k) }))),
     missing.length ? h('div', { class: 'add-group' }, h('strong', { text: 'Add to the header' }),
       ...missing.map((id) => chip(HEADER_ITEMS[id], () => addToHeader(id)))) : null,
     panels.length ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a panel' }),
@@ -1426,14 +1432,17 @@ function addBar(l) {
 }
 
 function homeBlock(id, l) {
+  const look = panelLook(), own = look === 'original';
   const link = (b) => h('a', { class: 'home-link', href: b.url, target: prefs.newTab ? '_blank' : null, rel: 'noopener' },
     b.icon ? h('img', { src: b.icon, alt: '', loading: 'lazy' }) : h('span', { class: 'home-dot', text: firstLetter(b.name || hostOf(b.url)) }),
     h('span', { class: 'home-name', text: b.name || b.url }),
     h('span', { class: 'muted small', text: hostOf(b.url) }));
   const row = (label, n, fn) => h('button', { type: 'button', class: 'site-row', onclick: fn },
     h('span', { class: 'home-name', text: label }), h('span', { class: 'muted small', text: String(n) }));
+  const crumbs = (list) => (own ? list.map(link) : crumbRows(id, list, look));
+  const counts = (items) => (own ? items.map((it) => row(it.label, it.n, it.fn)) : countRows(id, items, look));
   const none = (t) => h('p', { class: 'muted small', text: t });
-  const panel = (title, more, ...kids) => editable(h('div', { class: 'panel' },
+  const panel = (title, more, ...kids) => editable(h('div', { class: own ? 'panel' : 'pnl' },
     h('div', { class: 'panel-head' }, h('h3', { text: title }), homeEdit ? null : more), ...kids), 'panel', id, l);
   const moreBtn = (label, view) => h('button', { type: 'button', class: 'linkish', text: label, onclick: () => selectView(view) });
 
@@ -1442,12 +1451,12 @@ function homeBlock(id, l) {
       const tiles = l.tiles.map((t) => {
         const d = HOME_TILES[t];
         const el = h('button', {
-          type: 'button', class: 'stat' + (d.view === undefined ? ' still' : ''),
+          type: 'button', class: (own ? 'stat' : 'pst') + (d.view === undefined ? ' still' : ''),
           onclick: d.view === undefined || homeEdit ? null : () => selectView(d.view),
         }, icon(d.icon), h('strong', { text: d.n().toLocaleString() }), h('span', { text: d.label }));
         return editable(el, 'tile', t, l);
       });
-      const el = h('div', { class: 'stats' }, ...(tiles.length ? tiles : [none('No stats. Add some below.')]));
+      const el = h('div', { class: own ? 'stats' : 'pstats' }, ...(tiles.length ? tiles : [none('No stats. Add some below.')]));
       return homeEdit ? editable(h('div', { class: 'stats-wrap' }, h('div', { class: 'stats-grip', text: 'Stats' }), el), 'panel', id, l) : el;
     }
     case 'crumbs':
@@ -1466,35 +1475,38 @@ function homeBlock(id, l) {
         const m = byKey.get(d.getFullYear() * 12 + d.getMonth());
         if (m) m.n++;
       }
+      const more = h('span', { class: 'muted small', text: `${months[11].n} this month` });
+      if (!own) return panel('Added lately', more, monthBars(months));
       const most = Math.max(1, ...months.map((m) => m.n));
       const bars = h('div', { class: 'bars' }, ...months.map((m) => {
         const bar = h('span', { class: 'bar' });
         bar.style.setProperty('--h', Math.round((m.n / most) * 100) + '%');
         return h('div', { class: 'bar-col', title: `${m.n} added` }, h('span', { class: 'bar-n', text: m.n ? String(m.n) : '' }), bar, h('span', { class: 'bar-l', text: m.label }));
       }));
-      return panel('Added lately', h('span', { class: 'muted small', text: `${months[11].n} this month` }), bars);
+      return panel('Added lately', more, bars);
     }
     case 'newest': {
       const list = [...S.list].sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, 6);
-      return panel('Newest crumbs', null, ...(list.length ? list.map(link) : [none('No crumbs yet. Hit “Add” and drop your first one.')]));
+      return panel('Newest crumbs', null, ...(list.length ? crumbs(list) : [none('No crumbs yet. Hit “Add” and drop your first one.')]));
     }
     case 'favorites': {
       const list = S.list.filter((b) => b.pinned).slice(0, 6);
-      return panel('Favorites', null, ...(list.length ? list.map(link) : [none('Right-click a crumb and pick “Add to favorites”.')]));
+      return panel('Favorites', null, ...(list.length ? crumbs(list) : [none('Right-click a crumb and pick “Add to favorites”.')]));
     }
     case 'sites': {
       const sites = new Map();
       for (const b of S.list) { const s = hostOf(b.url); if (s) sites.set(s, (sites.get(s) || 0) + 1); }
       const top = [...sites].sort((a, b) => b[1] - a[1]).slice(0, 6);
-      return panel('Top sites', null, ...(top.length ? top.map(([s, n]) => row(s, n, () => { $('#q').value = s; $('#q').dispatchEvent(new Event('input')); })) : [none('No sites yet.')]));
+      return panel('Top sites', null, ...(top.length ? counts(top.map(([s, n]) => ({ label: s, n, fn: () => { $('#q').value = s; $('#q').dispatchEvent(new Event('input')); } }))) : [none('No sites yet.')]));
     }
     case 'folders': {
-      const top = S.folders.map((f) => [f, S.totals.get(f.id) || 0]).sort((a, b) => b[1] - a[1]).slice(0, 6);
-      return panel('Biggest folders', null, ...(top.length ? top.map(([f, n]) => row(f.name, n, () => selectView(f.id))) : [none('No folders yet.')]));
+      // The Pictures look shows shares of the whole, so subfolders (counted in their parent) stay out.
+      const top = S.folders.filter((f) => look !== 'pictures' || !f.parentId).map((f) => [f, S.totals.get(f.id) || 0]).sort((a, b) => b[1] - a[1]).slice(0, 6);
+      return panel('Biggest folders', null, ...(top.length ? counts(top.map(([f, n]) => ({ label: f.name, n, fn: () => selectView(f.id), color: f.color, folder: f }))) : [none('No folders yet.')]));
     }
     case 'tags': {
-      const top = allTags().filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 6);
-      return panel('Top tags', null, ...(top.length ? top.map(([t, n]) => row('#' + t, n, () => selectView('tag:' + t))) : [none('No tags yet.')]));
+      const top = allTags().filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, own ? 6 : 12);
+      return panel('Top tags', null, ...(top.length ? counts(top.map(([t, n]) => ({ label: '#' + t, n, fn: () => selectView('tag:' + t), color: (S.tagColors || {})[t] }))) : [none('No tags yet.')]));
     }
     case 'h-search': {
       const input = h('input', { type: 'search', class: 'hp-input', placeholder: 'Search crumbs...', autocomplete: 'off',
@@ -1544,7 +1556,7 @@ function homeBlock(id, l) {
       const day = Math.floor(Date.now() / 864e5);
       const old = S.list.filter((b) => (b.created || 0) < Date.now() / 1000 - 30 * 86400);
       const pick = old.map((b) => [b, ((b.id * 2654435761 + day * 40503) >>> 0) % 100003]).sort((a, b) => a[1] - b[1]).slice(0, 5).map(([b]) => b);
-      return panel('Rediscover', null, ...(pick.length ? pick.map(link) : [none('Crumbs older than a month show up here.')]));
+      return panel('Rediscover', own ? null : h('span', { class: 'muted small', text: 'New ones daily' }), ...(pick.length ? crumbs(pick) : [none('Crumbs older than a month show up here.')]));
     }
   }
   return h('div');
@@ -4321,6 +4333,10 @@ function renderSettings() {
       b.setAttribute('aria-pressed', String(b.dataset.v === prefs[key]));
     }
   }
+  $('#set-panels').replaceChildren(...looksHere().map((k) => h('button', {
+    type: 'button', class: k === panelLook() ? 'on' : null, 'aria-pressed': String(k === panelLook()), 'data-v': k, text: PANEL_LOOKS[k],
+    onclick: () => { setPanelLook(k); renderSettings(); $(`#set-panels [data-v="${k}"]`).focus(); },
+  })));
   $('#bg-image-opts').hidden = prefs.bg !== 'image';
   $('#bg-bw').checked = !!prefs.bgBW;
   $('#bg-color').value = prefs.bgColor || '#ffffff';
