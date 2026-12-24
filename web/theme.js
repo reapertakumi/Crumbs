@@ -3,7 +3,10 @@ try {
   var p = JSON.parse(localStorage.getItem('crumbs.prefs') || '{}');
   var r = document.documentElement;
   if (p.theme === 'light' || p.theme === 'dark') r.dataset.theme = p.theme;
-  var pal = p.palette || 'midnight';
+  // Same rules as applyPrefs() in app.js.
+  var skin = p.skin === 'dashboard' ? p.skin : 'google', pal = p.palette || 'google';
+  if (p.skin !== skin && pal === 'midnight') pal = 'google';
+  if (['ink', 'grove', 'blush', 'notebook', 'graphite', 'indigo', 'harbor'].indexOf(pal) >= 0) pal = skin === 'google' ? 'google' : 'carbon';
   if (pal !== 'mono') r.dataset.palette = pal;
   if (p.theme === 'dark' || (p.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) r.setAttribute('data-dark', '');
   if (p.accent) { r.style.setProperty('--accent', p.accent); r.style.setProperty('--accent-fg', p.accentFg || '#fff'); }
@@ -16,8 +19,8 @@ try {
   if (p.sideW) r.style.setProperty('--side-w', p.sideW + 'px');
   if (p.size) r.dataset.size = p.size;
   if (p.scale) { r.style.setProperty('--card-min', p.scale + 'px'); r.dataset.size = p.scale < 210 ? 's' : p.scale > 300 ? 'l' : 'm'; }
-  if (p.layout) r.dataset.layout = ['preview', 'wall', 'table', 'fast'].indexOf(p.skin) < 0 ? p.layout : 'grid';
-  r.dataset.skin = ['classic', 'studio', 'google', 'preview', 'shelves', 'wall', 'table', 'finder', 'dashboard', 'fast', 'folders'].indexOf(p.skin) > 0 ? p.skin : 'classic';
+  if (p.layout) r.dataset.layout = p.layout;
+  r.dataset.skin = skin;
   if (p.reduceMotion) r.setAttribute('data-calm', '');
   if (p.bg === 'paper') p.bg = 'checks';
   if (p.bgColor) { r.style.setProperty('--plain-bg', p.bgColor); r.setAttribute('data-bgcolor', ''); }

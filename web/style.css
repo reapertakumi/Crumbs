@@ -51,22 +51,8 @@
 :root[data-palette="google"] { --bg: #fff; --fg: #1f1f1f; --muted: #5f6368; --line: #dde3ea; --soft: #f0f4f9; --hover: #e4eaf1; --accent: #0b57d0; --accent-fg: #fff; color-scheme: light; }
 :root[data-palette="google"][data-dark] { --bg: #131314; --fg: #e3e3e3; --muted: #9aa0a6; --line: #37393b; --soft: #1e1f20; --hover: #2d2f31; --accent: #a8c7fa; --accent-fg: #062e6f; color-scheme: dark; }
 /* The colors of the app styles in skins.css. */
-:root[data-palette="ink"] { --bg: #fbfcfe; --fg: #1a2130; --muted: #5e6a7d; --line: #dde3ec; --soft: #eff3f9; --hover: #e4eaf3; --accent: #2563c9; --accent-fg: #fff; color-scheme: light; }
-:root[data-palette="ink"][data-dark] { --bg: #181b21; --fg: #eceef2; --muted: #98a1b0; --line: #2c323c; --soft: #232831; --hover: #2a303a; --accent: #7fb0ff; --accent-fg: #0b1c38; color-scheme: dark; }
-:root[data-palette="grove"] { --bg: #fafcfb; --fg: #17211c; --muted: #5c6b63; --line: #dbe4df; --soft: #edf3f0; --hover: #e1eae5; --accent: #1b7a4b; --accent-fg: #fff; color-scheme: light; }
-:root[data-palette="grove"][data-dark] { --bg: #17191a; --fg: #eef0ef; --muted: #98a09d; --line: #2d3133; --soft: #222526; --hover: #2c3032; --accent: #6fd6a0; --accent-fg: #062515; color-scheme: dark; }
-:root[data-palette="blush"] { --bg: #fffcfc; --fg: #271b1e; --muted: #7a666b; --line: #ecdfe2; --soft: #f7eff0; --hover: #f0e4e6; --accent: #c2344a; --accent-fg: #fff; color-scheme: light; }
-:root[data-palette="blush"][data-dark] { --bg: #1a1819; --fg: #f1eeef; --muted: #a39b9e; --line: #332f31; --soft: #272426; --hover: #353133; --accent: #ff8f9c; --accent-fg: #3a0a12; color-scheme: dark; }
-:root[data-palette="notebook"] { --bg: #fff; --fg: #2a2a28; --muted: #73726e; --line: #e6e5e2; --soft: #f6f5f3; --hover: #ecebe8; --accent: #1f6fd1; --accent-fg: #fff; color-scheme: light; }
-:root[data-palette="notebook"][data-dark] { --bg: #1a1a1a; --fg: #e8e8e6; --muted: #999995; --line: #303030; --soft: #222; --hover: #2f2f2f; --accent: #5b9df0; --accent-fg: #071a33; color-scheme: dark; }
-:root[data-palette="graphite"] { --bg: #fff; --fg: #1d1d1f; --muted: #6b6b70; --line: #dcdce0; --soft: #f1f1f3; --hover: #e5e5e9; --accent: #0a66d6; --accent-fg: #fff; color-scheme: light; }
-:root[data-palette="graphite"][data-dark] { --bg: #1f1f22; --fg: #f0f0f2; --muted: #a0a0a8; --line: #36363b; --soft: #2b2b2f; --hover: #3a3a3f; --accent: #4c9dff; --accent-fg: #04182f; color-scheme: dark; }
 :root[data-palette="carbon"] { --bg: #fff; --fg: #111113; --muted: #66666e; --line: #e2e2e6; --soft: #f5f5f7; --hover: #ebebee; --accent: #111113; --accent-fg: #fff; color-scheme: light; }
 :root[data-palette="carbon"][data-dark] { --bg: #111113; --fg: #ededf0; --muted: #93939d; --line: #29292e; --soft: #1a1a1d; --hover: #252529; --accent: #ededf0; --accent-fg: #111113; color-scheme: dark; }
-:root[data-palette="indigo"] { --bg: #fdfdff; --fg: #1c1d26; --muted: #646779; --line: #e0e1ea; --soft: #f2f3f8; --hover: #e7e8f1; --accent: #4d58d6; --accent-fg: #fff; color-scheme: light; }
-:root[data-palette="indigo"][data-dark] { --bg: #181a20; --fg: #e6e7ec; --muted: #9396a4; --line: #292c36; --soft: #1f2128; --hover: #292c36; --accent: #8d97ff; --accent-fg: #0e1136; color-scheme: dark; }
-:root[data-palette="harbor"] { --bg: #fbfcfd; --fg: #17212c; --muted: #5a6877; --line: #d8e0e8; --soft: #edf2f6; --hover: #e1e8ef; --accent: #0b6aa8; --accent-fg: #fff; color-scheme: light; }
-:root[data-palette="harbor"][data-dark] { --bg: #1b2027; --fg: #eaeef3; --muted: #98a4b3; --line: #2f3742; --soft: #252c36; --hover: #2e3742; --accent: #6cc0f5; --accent-fg: #04202f; color-scheme: dark; }
 /* More color themes (day / night). Some bring their own accent color. */
 :root[data-palette="matcha"] { --bg: #f2f4ea; --fg: #2c3a22; --muted: #6d7a5c; --line: #dbe2cb; --soft: #e9eddc; --hover: #e1e7d1; --accent: #5c7d3a; --accent-fg: #fff; color-scheme: light; }
 :root[data-palette="matcha"][data-dark] { --bg: #151a11; --fg: #e4ecd6; --muted: #97a585; --line: #2a3322; --soft: #1b2216; --hover: #232b1d; --accent: #a3c47a; --accent-fg: #000; color-scheme: dark; }
@@ -905,7 +891,7 @@ html[data-hide~="created"][data-hide~="updated"] .card .card-dates { display: no
 /* Pinned top of the sidebar; the folder / tag list below scrolls on its own. */
 /* Everything below Add scrolls as one: an opened Uncategorized shows all its
    crumbs, and Trash, Broken links and Folders / Tags follow after it. */
-.side-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.side-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; }
 .side-scroll > .tree { flex: none; overflow: visible; }
 .tree.tree-top { padding-bottom: 0; }
 /* Drag handle on the sidebar's right edge. */

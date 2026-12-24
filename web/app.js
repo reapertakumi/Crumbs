@@ -106,14 +106,12 @@ function writeStore(key, val) {
   try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* storage blocked */ }
 }
 
-const SKINS = ['classic', 'studio', 'google', 'preview', 'shelves', 'wall', 'table', 'finder', 'dashboard', 'fast', 'folders'];
-// Styles that come with their own colors, and the ones that arrange the crumbs themselves
-// (Grid, Gallery, List and Compact don't apply there).
-const SKIN_PALETTE = { google: 'google', preview: 'ink', shelves: 'grove', wall: 'blush', table: 'notebook', finder: 'graphite', dashboard: 'carbon', fast: 'indigo', folders: 'harbor' };
-const SKIN_ARRANGES = new Set(['preview', 'wall', 'table', 'fast']);
+// App styles and the colors each one comes with.
+const SKINS = { google: 'google', dashboard: 'carbon' };
+const PALETTES_GONE = ['ink', 'grove', 'blush', 'notebook', 'graphite', 'indigo', 'harbor'];
 const prefs = Object.assign(
   {
-    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
+    theme: 'system', palette: 'google', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'google', bg: 'plain', bgBW: true, bgStrength: 35,
     newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders',
     peek: false, peekDelay: 1500, startAt: 'all', lastView: null,
   },
@@ -172,6 +170,11 @@ function applyPrefs() {
   if (prefs.theme === 'light' || prefs.theme === 'dark') root.dataset.theme = prefs.theme;
   else delete root.dataset.theme;
   root.toggleAttribute('data-dark', prefs.theme === 'dark' || (prefs.theme !== 'light' && DARK_MQ.matches));
+  if (!SKINS[prefs.skin]) { // a style that no longer exists (Classic and others): Google, with colors you picked yourself kept
+    prefs.skin = 'google';
+    if (prefs.palette === 'midnight') prefs.palette = 'google';
+  }
+  if (PALETTES_GONE.includes(prefs.palette)) prefs.palette = SKINS[prefs.skin];
   if (prefs.palette && prefs.palette !== 'mono') root.dataset.palette = prefs.palette;
   else delete root.dataset.palette;
   renderThemeBtn();
@@ -187,8 +190,7 @@ function applyPrefs() {
   const px = Number(prefs.scale) || SIZE_PRESETS[prefs.size] || 250;
   root.style.setProperty('--card-min', px + 'px');
   root.dataset.size = px < 210 ? 's' : px > 300 ? 'l' : 'm';
-  root.dataset.layout = SKIN_ARRANGES.has(prefs.skin) ? 'grid' : prefs.layout;
-  if (!SKINS.includes(prefs.skin)) prefs.skin = 'classic'; // a style that no longer exists
+  root.dataset.layout = prefs.layout;
   root.dataset.skin = prefs.skin;
   root.toggleAttribute('data-calm', !!prefs.reduceMotion);
   const img = prefs.bg === 'image' ? readBgImage() : '';
@@ -1074,7 +1076,7 @@ function card(b) {
     h('div', { class: 'card-meta' }, h('span', { class: 'card-host', text: host }), tag),
     b.description ? h('p', { class: 'card-desc', text: b.description }) : null,
     h('div', { class: 'card-dates' },
-      b.created ? h('span', { class: 'd-created' }, h('span', { class: 'dl', text: 'Created ' }), shortDate(b.created)) : null,
+      b.created ? h('span', { class: 'd-created', text: 'Created ' + shortDate(b.created) }) : null,
       b.updated ? h('span', { class: 'd-updated', text: 'Updated ' + shortDate(b.updated) }) : null));
 
   const tags = b.tags && b.tags.length
@@ -1778,7 +1780,6 @@ function updateSelection() {
     el.draggable = on; // only selected cards drag into folders; others start a selection box
     el.querySelector('.card-check')?.setAttribute('aria-checked', String(on));
   }
-  if (typeof renderPane === 'function') renderPane(); // skins.js
   const bar = $('#selbar');
   // Slides up from the bottom edge, and back down when the selection is cleared.
   clearTimeout(selbarTimer);
@@ -2424,7 +2425,7 @@ function renderTree() {
   const tab = prefs.sideTab === 'tags' ? 'tags' : 'folders';
   const tabBtn = (v, label, n) => h('button', {
     type: 'button', role: 'tab', class: tab === v ? 'on' : '', 'aria-selected': String(tab === v),
-    onclick: () => { prefs.sideTab = v; savePrefs(); renderTree(); },
+    onclick: () => { prefs.sideTab = v; savePrefs(); switchSideTab(); },
   }, label, h('span', { class: 'count', text: String(n) }));
   // The underline starts where it was and slides to the chosen tab.
   const from = lastSideTab || tab;
@@ -2464,6 +2465,17 @@ function tagIcon(t) {
   const c = (S.tagColors || {})[t];
   if (c) svg.style.setProperty('color', c);
   return svg;
+}
+
+// Folders / Tags: a shorter list must not pull a scrolled side menu back up, so the
+// switch you just clicked stays under the pointer.
+function switchSideTab() {
+  const box = $('#tree').closest('.side-scroll'), tree = $('#tree'), at = box.scrollTop;
+  tree.style.minHeight = '';
+  renderTree();
+  if (box.scrollTop === at && box.scrollHeight - box.clientHeight >= at) return;
+  tree.style.minHeight = `${tree.offsetHeight + at - (box.scrollHeight - box.clientHeight)}px`;
+  box.scrollTop = at;
 }
 
 const addTag = () => openTagDialog(null);
@@ -4190,8 +4202,6 @@ function renderViewMenu() {
   const menu = document.getElementById('view-menu');
   if (!menu) return;
   for (const b of menu.querySelectorAll('#set-layout button[data-v]')) {
-    b.disabled = SKIN_ARRANGES.has(prefs.skin); // this app style has its own layout
-    b.title = b.disabled ? 'This app style has its own layout' : '';
     b.classList.toggle('on', b.dataset.v === prefs.layout);
     b.setAttribute('aria-pressed', String(b.dataset.v === prefs.layout));
   }
@@ -4276,14 +4286,9 @@ for (const [id, key] of SEGMENTS) {
     if (key === 'bg' && b.dataset.v === 'image' && !readBgImage()) { $('#bg-file').click(); return; }
     if (key === 'size') prefs.scale = SIZE_PRESETS[b.dataset.v];
     if (key === 'skin' && b.dataset.v !== prefs.skin) {
-      // Most styles come with their own colors; the ones from before return with Classic and Studio.
-      const own = Object.values(SKIN_PALETTE), next = SKIN_PALETTE[b.dataset.v];
-      if (!own.includes(prefs.palette)) prefs.paletteBefore = prefs.palette;
-      if (next) prefs.palette = next;
-      else if (own.includes(prefs.palette)) prefs.palette = prefs.paletteBefore || 'midnight';
-      // Wall and Dashboard have tabs instead of an open sidebar (the menu button still opens it).
-      const tabs = (s) => s === 'wall' || s === 'dashboard';
-      if (wide() && tabs(b.dataset.v) !== tabs(prefs.skin)) setSidebar(!tabs(b.dataset.v));
+      prefs.palette = SKINS[b.dataset.v]; // each style comes with its own colors
+      // Dashboard has tabs in the header instead of an open side menu (the menu button still opens it).
+      if (wide()) setSidebar(b.dataset.v !== 'dashboard');
     }
     prefs[key] = b.dataset.v;
     savePrefs();
@@ -4452,7 +4457,7 @@ $('#reset-settings').addEventListener('click', async () => {
   try { ['crumbs.prefs', 'crumbs.tree', 'crumbs.bgimg'].forEach((k) => localStorage.removeItem(k)); } catch { /* storage blocked */ }
   delete prefs.header;
   Object.assign(prefs, {
-    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
+    theme: 'system', palette: 'google', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'google', bg: 'plain', bgBW: true, bgStrength: 35,
     newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders', sideW: 296,
     fields: Object.fromEntries(FIELDS.map(([k, , on]) => [k, on])),
   });

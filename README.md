@@ -144,7 +144,7 @@ Your Crumbs in an app, plus **Share → Crumbs** from any app on your phone (Chr
 - **Export** to the same formats.
 
 ### Your look
-- The **Midnight** palette by default, with **light, dark or system** theme and other palettes and accent colors.
+- Two **app styles**: **Google** with a side menu, and **Dashboard** with tabs in the header. **Light, dark or system** theme, many color palettes and accent colors.
 - Four **layouts**: Grid, Gallery, List and Compact. A **size slider** (or Ctrl + scroll) makes cards bigger or
   smaller.
 - **Backgrounds:** plain (in any color you pick), dots, grid, lines, checks or your own photo.
