@@ -371,12 +371,15 @@ func (a *App) handleToken(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 	// An API token (extension "Disconnect") is forgotten; no cookie involved.
 	if t, ok := bearerToken(r); ok {
-		a.db.Exec(`DELETE FROM sessions WHERE token_hash = ?`, tokenHash(t))
+		if !a.mustExec(w, `DELETE FROM sessions WHERE token_hash = ?`, tokenHash(t)) {
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 		return
 	}
-	if c, err := r.Cookie(cookieName); err == nil {
-		a.db.Exec(`DELETE FROM sessions WHERE token_hash = ?`, tokenHash(c.Value))
+	// A sign-out that couldn't forget the session must not look like one.
+	if c, err := r.Cookie(cookieName); err == nil && !a.mustExec(w, `DELETE FROM sessions WHERE token_hash = ?`, tokenHash(c.Value)) {
+		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r)})
@@ -410,7 +413,11 @@ func (a *App) handlePassword(w http.ResponseWriter, r *http.Request, who *Who) {
 		jsonErr(w, http.StatusInternalServerError, "could not hash password")
 		return
 	}
-	a.db.Exec(`UPDATE users SET pass_hash = ? WHERE id = ?`, nh, who.ID)
+	// Only sign out the other devices once the new password is really saved.
+	if _, err := a.db.Exec(`UPDATE users SET pass_hash = ? WHERE id = ?`, nh, who.ID); err != nil {
+		jsonErr(w, http.StatusInternalServerError, "could not save the new password")
+		return
+	}
 	// Sign out every other device (and API token), keep this one.
 	keep := ""
 	if t, ok := bearerToken(r); ok {
@@ -418,7 +425,10 @@ func (a *App) handlePassword(w http.ResponseWriter, r *http.Request, who *Who) {
 	} else if c, err := r.Cookie(cookieName); err == nil {
 		keep = tokenHash(c.Value)
 	}
-	a.db.Exec(`DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?`, who.ID, keep)
+	if _, err := a.db.Exec(`DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?`, who.ID, keep); err != nil {
+		jsonErr(w, http.StatusInternalServerError, "password changed, but other devices could not be signed out")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -438,14 +448,18 @@ func (a *App) handleUpdateMe(w http.ResponseWriter, r *http.Request, who *Who) {
 			jsonErr(w, http.StatusForbidden, "sign in to change your profile")
 			return
 		}
-		a.db.Exec(`UPDATE users SET display_name = ? WHERE id = ?`, cleanDisplayName(*in.DisplayName), who.ID)
+		if !a.mustExec(w, `UPDATE users SET display_name = ? WHERE id = ?`, cleanDisplayName(*in.DisplayName), who.ID) {
+			return
+		}
 	}
 	if in.Dedupe != nil {
 		if !validDedupe(*in.Dedupe) {
 			jsonErr(w, http.StatusBadRequest, "unknown duplicate setting")
 			return
 		}
-		a.db.Exec(`UPDATE users SET dedupe = ? WHERE id = ?`, *in.Dedupe, who.ID)
+		if !a.mustExec(w, `UPDATE users SET dedupe = ? WHERE id = ?`, *in.Dedupe, who.ID) {
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, a.getUser(who.ID))
 }

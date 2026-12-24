@@ -147,7 +147,10 @@ func (a *App) handleDedupe(w http.ResponseWriter, r *http.Request, who *Who) {
 		}
 		defer tx.Rollback()
 		for _, id := range extra {
-			tx.Exec(`UPDATE bookmarks SET deleted_at = ? WHERE id = ? AND user_id = ?`, now, id, who.ID)
+			if _, err := tx.Exec(`UPDATE bookmarks SET deleted_at = ? WHERE id = ? AND user_id = ?`, now, id, who.ID); err != nil {
+				jsonErr(w, http.StatusInternalServerError, err.Error())
+				return
+			}
 		}
 		if err := tx.Commit(); err != nil {
 			jsonErr(w, http.StatusInternalServerError, err.Error())

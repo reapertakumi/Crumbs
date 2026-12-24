@@ -74,7 +74,9 @@ func (a *App) handleLimitRequest(w http.ResponseWriter, r *http.Request, who *Wh
 		return
 	}
 	if in.Seen {
-		a.db.Exec(`UPDATE users SET limit_answer = '' WHERE id = ?`, who.ID)
+		if !a.mustExec(w, `UPDATE users SET limit_answer = '' WHERE id = ?`, who.ID) {
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 		return
 	}
@@ -88,7 +90,9 @@ func (a *App) handleLimitRequest(w http.ResponseWriter, r *http.Request, who *Wh
 		jsonErr(w, http.StatusBadRequest, "ask for more than your current limit")
 		return
 	}
-	a.db.Exec(`UPDATE users SET limit_request = ?, limit_answer = '' WHERE id = ?`, in.Bytes, who.ID)
+	if !a.mustExec(w, `UPDATE users SET limit_request = ?, limit_answer = '' WHERE id = ?`, in.Bytes, who.ID) {
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]int64{"requested": in.Bytes})
 }
 
@@ -117,9 +121,13 @@ func (a *App) handleAnswerLimit(w http.ResponseWriter, r *http.Request, who *Who
 		return
 	}
 	if in.Approve {
-		a.db.Exec(`UPDATE users SET storage_limit = limit_request, limit_request = 0, limit_answer = 'approved' WHERE id = ?`, id)
+		if !a.mustExec(w, `UPDATE users SET storage_limit = limit_request, limit_request = 0, limit_answer = 'approved' WHERE id = ?`, id) {
+			return
+		}
 	} else {
-		a.db.Exec(`UPDATE users SET limit_request = 0, limit_answer = 'denied' WHERE id = ?`, id)
+		if !a.mustExec(w, `UPDATE users SET limit_request = 0, limit_answer = 'denied' WHERE id = ?`, id) {
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
@@ -334,32 +342,50 @@ func (a *App) handlePatchUser(w http.ResponseWriter, r *http.Request, who *Who) 
 		}
 	}
 	if in.DisplayName != nil {
-		a.db.Exec(`UPDATE users SET display_name = ? WHERE id = ?`, cleanDisplayName(*in.DisplayName), id)
+		if !a.mustExec(w, `UPDATE users SET display_name = ? WHERE id = ?`, cleanDisplayName(*in.DisplayName), id) {
+			return
+		}
 	}
 	if in.Avatar != nil {
-		a.db.Exec(`UPDATE users SET avatar = ?, avatar_size = 0 WHERE id = ?`, *in.Avatar, id)
+		if !a.mustExec(w, `UPDATE users SET avatar = ?, avatar_size = 0 WHERE id = ?`, *in.Avatar, id) {
+			return
+		}
 		os.Remove(a.avatarPath(id))
 	}
 	if in.IsAdmin != nil {
-		a.db.Exec(`UPDATE users SET is_admin = ? WHERE id = ?`, boolInt(*in.IsAdmin), id)
+		if !a.mustExec(w, `UPDATE users SET is_admin = ? WHERE id = ?`, boolInt(*in.IsAdmin), id) {
+			return
+		}
 	}
 	if in.Blocked != nil {
-		a.db.Exec(`UPDATE users SET blocked = ? WHERE id = ?`, boolInt(*in.Blocked), id)
+		if !a.mustExec(w, `UPDATE users SET blocked = ? WHERE id = ?`, boolInt(*in.Blocked), id) {
+			return
+		}
 		if *in.Blocked {
-			a.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, id)
+			if !a.mustExec(w, `DELETE FROM sessions WHERE user_id = ?`, id) {
+				return
+			}
 		}
 	}
 	if in.PageCopies != nil {
-		a.db.Exec(`UPDATE users SET page_copies = ? WHERE id = ?`, boolInt(*in.PageCopies), id)
+		if !a.mustExec(w, `UPDATE users SET page_copies = ? WHERE id = ?`, boolInt(*in.PageCopies), id) {
+			return
+		}
 		if !*in.PageCopies { // turning copies off frees their space
-			a.db.Exec(`DELETE FROM page_copies WHERE user_id = ?`, id)
+			if !a.mustExec(w, `DELETE FROM page_copies WHERE user_id = ?`, id) {
+				return
+			}
 		}
 	}
 	if in.StorageLimit != nil {
-		a.db.Exec(`UPDATE users SET storage_limit = ? WHERE id = ?`, *in.StorageLimit, id)
+		if !a.mustExec(w, `UPDATE users SET storage_limit = ? WHERE id = ?`, *in.StorageLimit, id) {
+			return
+		}
 		// A limit raised by hand (or removed) to cover a waiting request answers it.
-		a.db.Exec(`UPDATE users SET limit_request = 0, limit_answer = 'approved'
-			WHERE id = ? AND limit_request > 0 AND (storage_limit = 0 OR storage_limit >= limit_request)`, id)
+		if !a.mustExec(w, `UPDATE users SET limit_request = 0, limit_answer = 'approved'
+			WHERE id = ? AND limit_request > 0 AND (storage_limit = 0 OR storage_limit >= limit_request)`, id) {
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, a.getUser(id))
 }
@@ -430,8 +456,8 @@ func (a *App) handleResetPassword(w http.ResponseWriter, r *http.Request, who *W
 		jsonErr(w, http.StatusNotFound, "no such user")
 		return
 	}
-	if id != who.ID {
-		a.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, id)
+	if id != who.ID && !a.mustExec(w, `DELETE FROM sessions WHERE user_id = ?`, id) {
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

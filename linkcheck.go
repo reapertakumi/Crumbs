@@ -63,6 +63,9 @@ func checkLink(raw string) (int, string) {
 		}
 		resp, err = do(http.MethodGet)
 	}
+	if errors.Is(err, errLocalAddr) {
+		return linkUnknown, "" // not checked: the server doesn't visit its own network
+	}
 	if err != nil {
 		return linkBroken, linkErrorText(err)
 	}

@@ -8,14 +8,18 @@ import (
 	"html"
 	"io"
 	"mime"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"os"
 	"path"
 	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -29,8 +33,45 @@ type Meta struct {
 	Error       string   `json:"error,omitempty"`
 }
 
+// allowLocalFetch (ALLOW_LOCAL_FETCH=1) lets the server fetch addresses on
+// its own network. Off by default: otherwise anyone with an account could
+// use previews, saved copies and link checks to look inside that network.
+var allowLocalFetch = os.Getenv("ALLOW_LOCAL_FETCH") == "1"
+
+var errLocalAddr = errors.New("Crumbs doesn't fetch addresses on the local network")
+
+// publicOnly runs on every connection after DNS, so redirects and names that
+// point inside the network are caught too.
+func publicOnly(network, address string, _ syscall.RawConn) error {
+	if allowLocalFetch {
+		return nil
+	}
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return err
+	}
+	ip = ip.Unmap()
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() {
+		return errLocalAddr
+	}
+	return nil
+}
+
 var fetchClient = &http.Client{
 	Timeout: 10 * time.Second,
+	Transport: &http.Transport{
+		// No proxy from the environment: a proxy would do the DNS and skip publicOnly.
+		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, Control: publicOnly}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          20,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: time.Second,
+	},
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return errors.New("too many redirects")
@@ -68,7 +109,10 @@ func fetchMeta(ctx context.Context, u *url.URL) *Meta {
 		return m
 	}
 	base, err := fetchPage(ctx, u, m)
-	if err != nil {
+	if errors.Is(err, errLocalAddr) {
+		m.Error = errLocalAddr.Error()
+		return m
+	} else if err != nil {
 		m.Error = err.Error()
 	}
 	if base == nil {
@@ -232,14 +276,26 @@ func resolve(base *url.URL, ref string) string {
 	return u.String()
 }
 
+// cp1252 holds what Windows-1252 bytes 0x80-0x9F mean (curly quotes, euro,
+// dashes). The five bytes it leaves undefined keep their own value.
+var cp1252 = [32]rune{
+	'€', 0x81, '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', 0x8D, 'Ž', 0x8F,
+	0x90, '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', 0x9D, 'ž', 'Ÿ',
+}
+
 // decodeBody handles the common non-UTF-8 case (Latin-1 / Windows-1252).
+// Like browsers, it reads Latin-1 as Windows-1252.
 func decodeBody(b []byte, contentType string) string {
 	_, params, _ := mime.ParseMediaType(contentType)
 	switch strings.ToLower(params["charset"]) {
 	case "iso-8859-1", "latin1", "windows-1252", "cp1252":
 		r := make([]rune, len(b))
 		for i, c := range b {
-			r[i] = rune(c)
+			if c >= 0x80 && c <= 0x9F {
+				r[i] = cp1252[c-0x80]
+			} else {
+				r[i] = rune(c)
+			}
 		}
 		return string(r)
 	}
@@ -333,7 +389,10 @@ func (a *App) handleFetch(w http.ResponseWriter, r *http.Request, who *Who) {
 		return
 	}
 	resp, err := fetchClient.Do(req)
-	if err != nil {
+	if errors.Is(err, errLocalAddr) {
+		jsonErr(w, http.StatusBadGateway, errLocalAddr.Error())
+		return
+	} else if err != nil {
 		jsonErr(w, http.StatusBadGateway, err.Error())
 		return
 	}

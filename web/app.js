@@ -108,7 +108,7 @@ function writeStore(key, val) {
 
 const prefs = Object.assign(
   {
-    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', bg: 'plain', bgBW: true, bgStrength: 35,
+    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
     newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders',
     peek: false, peekDelay: 1500, startAt: 'all', lastView: null,
   },
@@ -183,6 +183,7 @@ function applyPrefs() {
   root.style.setProperty('--card-min', px + 'px');
   root.dataset.size = px < 210 ? 's' : px > 300 ? 'l' : 'm';
   root.dataset.layout = prefs.layout;
+  root.dataset.skin = prefs.skin || 'classic';
   root.toggleAttribute('data-calm', !!prefs.reduceMotion);
   const img = prefs.bg === 'image' ? readBgImage() : '';
   root.dataset.bg = prefs.bg === 'image' && !img ? 'plain' : prefs.bg;
@@ -1683,8 +1684,10 @@ layoutHeader();
 // ---------- trash ----------
 
 async function trashBookmark(b) {
-  await api('DELETE', `/api/bookmarks/${b.id}`);
-  await loadBookmarks();
+  try {
+    await api('DELETE', `/api/bookmarks/${b.id}`);
+    await loadBookmarks();
+  } catch (err) { toast(err.message); return; }
   const entry = recordUndo(`Moved “${b.name}” to the trash`, () => restoreBookmark(b, true));
   toast('Moved to the trash', undoAction(entry));
 }
@@ -2165,14 +2168,6 @@ async function bulkRefresh() {
   await refreshPreviews(list, { keepManual: false, status: (s) => toast(s) });
 }
 
-function bulkExport() {
-  const list = selectedCrumbs();
-  const data = { user: S.me ? S.me.username : 'crumbs', folders: S.folders, bookmarks: list };
-  const out = EXPORTERS.html(data);
-  download(out.text, `crumbs-selection-${new Date().toISOString().slice(0, 10)}.html`, out.mime);
-  toast(`Exported ${list.length} crumb${list.length === 1 ? '' : 's'} as a browser bookmarks file`);
-}
-
 document.addEventListener('keydown', (e) => {
   if ($('#app').hidden || document.querySelector('dialog[open]')) return;
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
@@ -2504,17 +2499,6 @@ $('#tag-form').addEventListener('submit', async (e) => {
   } catch (ex) { err.textContent = ex.message; err.hidden = false; }
 });
 $('#tag-delete').addEventListener('click', () => { const t = td.tag; $('#tag-dlg').close(); removeTag(t); });
-
-async function renameTag(t) {
-  const to = await ask({ title: `Rename #${t}`, text: 'Every crumb with this tag gets the new name.', ok: 'Rename', input: { type: 'text', value: t } });
-  if (!to || !to.trim() || to.trim() === t) return;
-  try {
-    await api('POST', '/api/tags', { from: t, to: to.trim() });
-    if (S.view === 'tag:' + t) S.view = 'tag:' + to.trim().toLowerCase().replace(/^#/, '');
-    await loadBookmarks();
-    toast('Tag renamed');
-  } catch (err) { toast(err.message); }
-}
 
 async function removeTag(t) {
   if (!(await ask({ title: `Remove #${t}?`, text: 'The tag is taken off every crumb. The crumbs themselves stay.', ok: 'Remove tag' }))) return;
@@ -3037,6 +3021,8 @@ form.addEventListener('submit', async (e) => {
     const b = isNew
       ? await api('POST', '/api/bookmarks', body)
       : await api('PUT', `/api/bookmarks/${cur.id}`, body);
+    // If a picture upload below fails, Save again edits this crumb instead of adding a second one.
+    if (isNew) cur.id = b.id;
     const entry = isNew
       ? recordUndo(`Saved “${b.name}”`, async () => { await api('DELETE', `/api/bookmarks/${b.id}`); await loadBookmarks(); })
       : recordUndo(`Edited “${b.name}”`, () => restoreSnapshot(snap));
@@ -4159,7 +4145,7 @@ function openSettings(tab) {
   showSetTab(tab || setTab, true);
 }
 
-const SEGMENTS = [['#set-theme', 'theme'], ['#set-layout', 'layout'], ['#set-bg', 'bg'], ['#set-start', 'startAt']];
+const SEGMENTS = [['#set-theme', 'theme'], ['#set-layout', 'layout'], ['#set-skin', 'skin'], ['#set-bg', 'bg'], ['#set-start', 'startAt']];
 
 function renderSettings() {
   renderCopyModes();
@@ -4445,7 +4431,7 @@ $('#reset-settings').addEventListener('click', async () => {
   try { ['crumbs.prefs', 'crumbs.tree', 'crumbs.bgimg'].forEach((k) => localStorage.removeItem(k)); } catch { /* storage blocked */ }
   delete prefs.header;
   Object.assign(prefs, {
-    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', bg: 'plain', bgBW: true, bgStrength: 35,
+    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
     newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders', sideW: 296,
     fields: Object.fromEntries(FIELDS.map(([k, , on]) => [k, on])),
   });

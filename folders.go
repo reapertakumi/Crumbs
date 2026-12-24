@@ -156,8 +156,8 @@ func (a *App) handleUpdateFolder(w http.ResponseWriter, r *http.Request, who *Wh
 		return
 	}
 	moved := (in.ParentID == nil) != !oldParent.Valid || (in.ParentID != nil && *in.ParentID != oldParent.Int64)
-	if moved {
-		a.db.Exec(`UPDATE folders SET position = ? WHERE id = ?`, a.nextPosition(who.ID, in.ParentID), id)
+	if moved && !a.mustExec(w, `UPDATE folders SET position = ? WHERE id = ?`, a.nextPosition(who.ID, in.ParentID), id) {
+		return
 	}
 	if _, err := a.db.Exec(`UPDATE folders SET name = ?, parent_id = ?, color = ?, icon = ? WHERE id = ? AND user_id = ?`,
 		in.Name, nullID(in.ParentID), in.Color, in.Icon, id, who.ID); err != nil {

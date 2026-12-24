@@ -342,7 +342,10 @@ func (a *App) handleDeleteBookmark(w http.ResponseWriter, r *http.Request, who *
 		return
 	}
 	if deleted == 0 && r.URL.Query().Get("forever") != "1" {
-		a.db.Exec(`UPDATE bookmarks SET deleted_at = ? WHERE id = ? AND user_id = ?`, time.Now().Unix(), id, who.ID)
+		if _, err := a.db.Exec(`UPDATE bookmarks SET deleted_at = ? WHERE id = ? AND user_id = ?`, time.Now().Unix(), id, who.ID); err != nil {
+			jsonErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]bool{"trashed": true})
 		return
 	}
@@ -393,11 +396,16 @@ func (a *App) purgeTrash(uid, before int64) int {
 		}
 	}
 	rows.Close()
+	n := 0
 	for _, id := range ids {
-		a.db.Exec(`DELETE FROM bookmarks WHERE id = ?`, id)
+		// A row that could not be deleted keeps its pictures.
+		if _, err := a.db.Exec(`DELETE FROM bookmarks WHERE id = ?`, id); err != nil {
+			continue
+		}
 		a.removeImages(id)
+		n++
 	}
-	return len(ids)
+	return n
 }
 
 func (a *App) handleEmptyTrash(w http.ResponseWriter, r *http.Request, who *Who) {
@@ -516,11 +524,11 @@ func (a *App) handlePutImage(w http.ResponseWriter, r *http.Request, who *Who) {
 		jsonErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	a.db.Exec(`UPDATE bookmarks SET `+col+` = ?, `+sizeCol+` = ? WHERE id = ? AND user_id = ?`,
-		time.Now().UnixMilli(), len(data), id, who.ID)
-	if kind == "thumb" {
-		// ?manual=1: the user uploaded or pasted this one, so "Refresh all previews" keeps it.
-		a.db.Exec(`UPDATE bookmarks SET thumb_manual = ? WHERE id = ?`, boolInt(r.URL.Query().Get("manual") == "1"), id)
+	manual := boolInt(kind == "thumb" && r.URL.Query().Get("manual") == "1")
+	// ?manual=1: the user uploaded or pasted this thumbnail, so "Refresh all previews" keeps it.
+	if !a.mustExec(w, `UPDATE bookmarks SET `+col+` = ?, `+sizeCol+` = ?, thumb_manual = CASE WHEN ? = 'thumb' THEN ? ELSE thumb_manual END
+		WHERE id = ? AND user_id = ?`, time.Now().UnixMilli(), len(data), kind, manual, id, who.ID) {
+		return
 	}
 	b, err := a.getBookmark(who.ID, id)
 	if err != nil {

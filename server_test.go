@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,6 +30,9 @@ type testServer struct {
 
 func newTestServer(t *testing.T) *testServer {
 	t.Helper()
+	// The test pages run on 127.0.0.1, which Crumbs refuses to fetch by default.
+	allowLocalFetch = true
+	t.Cleanup(func() { allowLocalFetch = false })
 	dir := t.TempDir()
 	app := &App{dataDir: dir, imgDir: filepath.Join(dir, "img"), avatarDir: filepath.Join(dir, "avatars"),
 		limiter: newLimiter(), links: &linkJobs{jobs: map[int64]*linkJob{}}}
@@ -404,6 +408,21 @@ func TestStorageLimitBlocksAndRequestFlow(t *testing.T) {
 	}
 }
 
+func TestBulkCopyRespectsStorageLimit(t *testing.T) {
+	ts := newTestServer(t)
+	admin, alice, aliceID := ts.setup()
+	b := alice.addBookmark("Long", "https://long.example/", nil)
+	alice.must("PUT", fmt.Sprintf("/api/bookmarks/%d", b.ID), map[string]any{"name": "Long", "url": "https://long.example/", "description": strings.Repeat("x", 2000)}, nil)
+	// Room for the one crumb, not for a second copy of its 2 KB note.
+	admin.must("PATCH", fmt.Sprintf("/api/users/%d", aliceID), map[string]any{"storageLimit": 3000}, nil)
+	if code := alice.do("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{b.ID}, "action": "copy"}, nil); code != http.StatusInsufficientStorage {
+		t.Fatalf("copy over the limit: want 507, got %d", code)
+	}
+	if n := len(alice.list().Bookmarks); n != 1 {
+		t.Fatalf("want 1 crumb after the refused copy, got %d", n)
+	}
+}
+
 func TestRaisingLimitByHandAnswersRequest(t *testing.T) {
 	ts := newTestServer(t)
 	admin, alice, aliceID := ts.setup()
@@ -504,6 +523,30 @@ func TestPinAndUnpin(t *testing.T) {
 			t.Fatalf("%s still pinned", x.Name)
 		}
 	}
+}
+
+func TestLocalAddressesAreNotFetched(t *testing.T) {
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<html><head><title>Router admin</title></head></html>`)
+	}))
+	defer page.Close()
+	ts := newTestServer(t)
+	_, alice, _ := ts.setup()
+	allowLocalFetch = false
+
+	var m Meta
+	alice.must("GET", "/api/meta?url="+url.QueryEscape(page.URL), nil, &m)
+	if m.Title != "" || !strings.Contains(m.Error, "local network") {
+		t.Fatalf("meta of a local page: want no title and a local-network error, got %+v", m)
+	}
+	if code := alice.do("GET", "/api/fetch?url="+url.QueryEscape(page.URL+"/a.png"), nil, nil); code != http.StatusBadGateway {
+		t.Fatalf("image relay to a local address: want 502, got %d", code)
+	}
+	if st, _ := checkLink(page.URL); st != linkUnknown {
+		t.Fatalf("link check of a local address: want not checked, got %d", st)
+	}
+	// Saving a bookmark to a local address still works; only fetching is refused.
+	alice.addBookmark("Router", page.URL, nil)
 }
 
 // ---------- saved page copies ----------
@@ -655,5 +698,15 @@ func TestHealthz(t *testing.T) {
 	}
 	if healthcheck("127.0.0.1:1") != 1 {
 		t.Fatal("healthcheck should fail when nothing listens")
+	}
+}
+
+func TestDecodeBodyWindows1252(t *testing.T) {
+	got := decodeBody([]byte("\x93Caf\xe9\x94 \x80 5 \x96 6"), "text/html; charset=windows-1252")
+	if want := "“Café” € 5 – 6"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got := decodeBody([]byte("Café"), "text/html; charset=utf-8"); got != "Café" {
+		t.Fatalf("utf-8 changed: %q", got)
 	}
 }

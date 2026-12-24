@@ -4,33 +4,26 @@
 // browser's localStorage, and "Reset demo" puts the sample crumbs back.
 (() => {
   'use strict';
-  const KEY = 'crumbs-demo-v1';
+  const KEY = 'crumbs-demo-v2'; // v2: quiet sample covers
   const now = () => Math.floor(Date.now() / 1000);
   const DAY = 86400;
 
   // ---------- sample data ----------
-  const PALETTE = [
-    ['#f76b15', '#ffb224'], ['#3e63dd', '#8da4ef'], ['#30a46c', '#99d52a'], ['#8e4ec6', '#e93d82'],
-    ['#12a594', '#3e63dd'], ['#e5484d', '#f76b15'], ['#0090ff', '#12a594'], ['#6e56cf', '#3e63dd'],
-  ];
+  // Quiet, paper-like tones: the sample covers stand in for real page
+  // previews, so they look like a page (a heading and text lines), not art.
+  const PALETTE = ['#d9cfbf', '#c9d2dc', '#cfd6c4', '#d8cbd3', '#c4d4d0', '#ddc9be', '#cdd0d9', '#d6d0bd'];
   function art(i, title, h) {
-    const [a, b] = PALETTE[i % PALETTE.length];
+    const tone = PALETTE[i % PALETTE.length];
     const height = h || 180;
-    const words = title.split(' ');
-    const lines = [];
-    let cur = '';
-    for (const w of words) {
-      if ((cur + ' ' + w).trim().length > 16) { lines.push(cur.trim()); cur = w; } else cur += ' ' + w;
-    }
-    lines.push(cur.trim());
-    const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    const text = lines.slice(0, 3).map((l, n) =>
-      `<text x='20' y='${height - 24 - (lines.slice(0, 3).length - 1 - n) * 24}' font-family='system-ui,sans-serif' font-size='20' font-weight='700' fill='white'>${esc(l)}</text>`).join('');
+    const lines = [0, 1, 2, 3].map((n) => {
+      const w = [210, 236, 180, 120][(n + i) % 4];
+      return `<rect x='40' y='${92 + n * 16}' width='${w}' height='6' rx='3' fill='#1b1a17' fill-opacity='.14'/>`;
+    }).join('');
     const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 ${height}'>` +
-      `<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='${a}'/><stop offset='1' stop-color='${b}'/></linearGradient></defs>` +
-      `<rect width='320' height='${height}' fill='url(#g)'/>` +
-      `<circle cx='${250 + (i % 3) * 15}' cy='${40 + (i % 2) * 20}' r='${34 + (i % 4) * 6}' fill='white' fill-opacity='.18'/>` +
-      `<circle cx='${40 + (i % 5) * 10}' cy='30' r='12' fill='white' fill-opacity='.25'/>` + text + `</svg>`;
+      `<rect width='320' height='${height}' fill='${tone}'/>` +
+      `<rect x='24' y='24' width='272' height='${height}' rx='8' fill='#fbfaf7'/>` +
+      `<rect x='40' y='44' width='${120 + (i % 3) * 30}' height='14' rx='3' fill='#1b1a17' fill-opacity='.72'/>` +
+      `<rect x='40' y='66' width='70' height='6' rx='3' fill='#1b1a17' fill-opacity='.28'/>` + lines + `</svg>`;
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
 
