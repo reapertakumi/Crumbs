@@ -106,12 +106,12 @@ function writeStore(key, val) {
   try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* storage blocked */ }
 }
 
-// App styles and the colors each one comes with.
-const SKINS = { google: 'google', dashboard: 'carbon' };
+// App styles and the colors they come with (Classic and Studio use the ones you picked).
+const SKINS = { classic: '', studio: '', google: 'google', dashboard: 'carbon' };
 const PALETTES_GONE = ['ink', 'grove', 'blush', 'notebook', 'graphite', 'indigo', 'harbor'];
 const prefs = Object.assign(
   {
-    theme: 'system', palette: 'google', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'google', bg: 'plain', bgBW: true, bgStrength: 35,
+    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
     newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders',
     peek: false, peekDelay: 1500, startAt: 'all', lastView: null,
   },
@@ -170,11 +170,8 @@ function applyPrefs() {
   if (prefs.theme === 'light' || prefs.theme === 'dark') root.dataset.theme = prefs.theme;
   else delete root.dataset.theme;
   root.toggleAttribute('data-dark', prefs.theme === 'dark' || (prefs.theme !== 'light' && DARK_MQ.matches));
-  if (!SKINS[prefs.skin]) { // a style that no longer exists (Classic and others): Google, with colors you picked yourself kept
-    prefs.skin = 'google';
-    if (prefs.palette === 'midnight') prefs.palette = 'google';
-  }
-  if (PALETTES_GONE.includes(prefs.palette)) prefs.palette = SKINS[prefs.skin];
+  if (!(prefs.skin in SKINS)) prefs.skin = 'classic'; // a style that no longer exists
+  if (PALETTES_GONE.includes(prefs.palette)) prefs.palette = SKINS[prefs.skin] || 'midnight';
   if (prefs.palette && prefs.palette !== 'mono') root.dataset.palette = prefs.palette;
   else delete root.dataset.palette;
   renderThemeBtn();
@@ -4286,9 +4283,13 @@ for (const [id, key] of SEGMENTS) {
     if (key === 'bg' && b.dataset.v === 'image' && !readBgImage()) { $('#bg-file').click(); return; }
     if (key === 'size') prefs.scale = SIZE_PRESETS[b.dataset.v];
     if (key === 'skin' && b.dataset.v !== prefs.skin) {
-      prefs.palette = SKINS[b.dataset.v]; // each style comes with its own colors
+      // Google and Dashboard come with their own colors; the ones from before return with Classic and Studio.
+      const own = Object.values(SKINS).filter(Boolean), next = SKINS[b.dataset.v];
+      if (!own.includes(prefs.palette)) prefs.paletteBefore = prefs.palette;
+      if (next) prefs.palette = next;
+      else if (own.includes(prefs.palette)) prefs.palette = prefs.paletteBefore || 'midnight';
       // Dashboard has tabs in the header instead of an open side menu (the menu button still opens it).
-      if (wide()) setSidebar(b.dataset.v !== 'dashboard');
+      if (wide() && (b.dataset.v === 'dashboard' || prefs.skin === 'dashboard')) setSidebar(b.dataset.v !== 'dashboard');
     }
     prefs[key] = b.dataset.v;
     savePrefs();
@@ -4457,7 +4458,7 @@ $('#reset-settings').addEventListener('click', async () => {
   try { ['crumbs.prefs', 'crumbs.tree', 'crumbs.bgimg'].forEach((k) => localStorage.removeItem(k)); } catch { /* storage blocked */ }
   delete prefs.header;
   Object.assign(prefs, {
-    theme: 'system', palette: 'google', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'google', bg: 'plain', bgBW: true, bgStrength: 35,
+    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
     newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders', sideW: 296,
     fields: Object.fromEntries(FIELDS.map(([k, , on]) => [k, on])),
   });

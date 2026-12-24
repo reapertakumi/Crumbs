@@ -2,10 +2,10 @@
 
 ## Unreleased
 
-- **Two app styles** (Settings → Appearance), each with its own colors for day and night:
-  - **Google** (the default): a side menu, tonal surfaces, a wide search bar and Google Sans.
+- **App styles** (Settings → Appearance): Classic (the default) and Studio stay, and two are new, each with its own colors for day and night:
+  - **Google**: a side menu, tonal surfaces, a wide search bar and Google Sans.
   - **Dashboard**: tabs and folders in the header, a short list of what needs attention, and one-click folder buttons in Uncategorized.
-  - Classic, Studio, Media, Bold, Editorial and Soft are gone. Accounts using one switch to Google and keep colors they picked themselves.
+  - Media, Bold, Editorial and Soft are gone; accounts using one go back to Classic.
 - Side menu: switching between Folders and Tags no longer makes it jump.
 - **Live demo** on GitHub Pages: the real app with sample crumbs, running entirely in your browser.
 - **Health check:** `GET /healthz` and a Docker `HEALTHCHECK`, so `docker ps` and Portainer show *healthy*.

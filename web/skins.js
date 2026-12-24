@@ -1,7 +1,7 @@
 // The parts of the Dashboard style that need more than CSS: tabs and folder
 // chips under the header, a list of what needs attention, and folder buttons in
 // Uncategorized. Loaded after app.js, which calls skinRefresh() whenever the
-// crumbs on screen change. The Google style uses none of it.
+// crumbs on screen change. The other styles use none of it.
 
 const isUncat = (b) => !b.folderId || !S.fmap.has(b.folderId);
 const plural = (n) => `${n} crumb${n === 1 ? '' : 's'}`;

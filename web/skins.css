@@ -1,7 +1,7 @@
 /* ==========================================================================
-   App styles (Settings → App style): Google and Dashboard.
-   style.css is the shared base; each style below applies while
-   <html data-skin="…"> says so. Google keeps the side menu, Dashboard has
+   App styles (Settings → App style): Classic, Studio, Google and Dashboard.
+   Classic is style.css alone; each style below applies while
+   <html data-skin="…"> says so. Studio and Google keep the side menu, Dashboard has
    tabs in the header (built by skins.js, like its to-do list and folder
    buttons). Grid and Gallery get the full card treatment; List and Compact
    keep their row layout and only take the colors and type.
@@ -10,6 +10,82 @@
 @media (prefers-reduced-motion: reduce) {
   html[data-skin] .card:hover { transform: none !important; }
 }
+
+/* ======================================================================
+   STUDIO: a reading desk. Graphite neutrals, a quiet tinted sidebar,
+   serif figures and headings, mono for hosts, counts and dates, cards
+   that are a picture and a caption instead of boxes. One accent: ochre,
+   the color of a crumb.
+   ====================================================================== */
+html[data-skin="studio"]:not([data-palette]) {
+  --bg: #fbfaf8; --fg: #1c1b19; --muted: #6f6c66; --line: #e7e4df; --soft: #f3f1ed; --hover: #ebe8e3;
+}
+html[data-skin="studio"][data-dark]:not([data-palette]), html[data-skin="studio"][data-theme="dark"]:not([data-palette]) {
+  --bg: #161615; --fg: #ecebe8; --muted: #9a9790; --line: #2a2927; --soft: #1d1d1b; --hover: #252523;
+}
+html[data-skin="studio"] {
+  --accent: #b7791f; --accent-fg: #fff;
+  --r: 12px; --r-sm: 8px;
+  --serif: "Iowan Old Style", "Charter", "Georgia", serif;
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+}
+html[data-skin="studio"][data-dark], html[data-skin="studio"][data-theme="dark"] { --accent: #d9a24a; --accent-fg: #161615; }
+/* Header and sidebar */
+html[data-skin="studio"] .top { border-bottom: 1px solid var(--line); }
+html[data-skin="studio"] .brand { font-family: var(--serif); font-weight: 500; font-size: 20px; }
+html[data-skin="studio"] .search #q { border-radius: var(--r-sm); background: var(--soft); border-color: transparent; }
+html[data-skin="studio"] .search #q:focus { background: var(--bg); border-color: var(--line); }
+html[data-skin="studio"] .sidebar { background: var(--soft); border-right: 1px solid var(--line); }
+html[data-skin="studio"] .side-add > .btn { background: var(--fg); color: var(--bg); border-color: var(--fg); height: 36px; }
+html[data-skin="studio"] .side-add > .btn:hover, html[data-skin="studio"] .side-add.open > .btn { background: var(--fg); opacity: .88; }
+html[data-skin="studio"] .ti { min-height: 32px; font-size: 14px; border-radius: var(--r-sm); }
+html[data-skin="studio"] .ti.active { background: var(--bg); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); font-weight: 500; }
+html[data-skin="studio"] .ti.active .count, html[data-skin="studio"] .ti.active .muted { color: var(--muted); opacity: 1; }
+html[data-skin="studio"] .ti.active .acts { background: var(--bg); }
+html[data-skin="studio"] .ti.active .ico { color: var(--accent); }
+html[data-skin="studio"] .ti .count, html[data-skin="studio"] .side-tabs .count { font-family: var(--mono); font-size: 11px; }
+html[data-skin="studio"] .side-tabs button { font-weight: 500; }
+/* Buttons */
+html[data-skin="studio"] .btn { border-radius: var(--r-sm); font-weight: 500; }
+html[data-skin="studio"] .btn.primary, html[data-skin="studio"] .side-add > .btn { background: var(--fg); color: var(--bg); border-color: var(--fg); box-shadow: none; }
+/* Headings */
+html[data-skin="studio"] .view-head h2, html[data-skin="studio"] .home-head h2 { font-family: var(--serif); font-weight: 500; font-size: 28px; letter-spacing: -.01em; }
+html[data-skin="studio"] .view-head .muted, html[data-skin="studio"] .home-head .muted { font-family: var(--mono); font-size: 12px; }
+html[data-skin="studio"] .panel-head h3 { font-weight: 500; }
+/* Home: stats are one ruled strip, panels lose their boxes */
+html[data-skin="studio"] .stats { justify-content: flex-start; gap: 0; padding: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+html[data-skin="studio"] .stats > .stat { flex: 1 1 140px; }
+html[data-skin="studio"] .stat { display: flex; flex-direction: column-reverse; justify-content: flex-end; align-items: flex-start; text-align: left; gap: 4px; border: 0; border-radius: 0; background: none; padding: 16px 20px; }
+html[data-skin="studio"] .stat svg { display: none; }
+html[data-skin="studio"] .stat + .stat { border-left: 1px solid var(--line); }
+html[data-skin="studio"] .stat:not(.still):hover { background: var(--soft); }
+html[data-skin="studio"] .stat strong { font-family: var(--serif); font-size: 32px; font-weight: 500; font-variant-numeric: lining-nums tabular-nums; }
+html[data-skin="studio"] .panel { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 16px 0; background: none; }
+html[data-skin="studio"] .home-link .muted, html[data-skin="studio"] .bar-n, html[data-skin="studio"] .bar-l { font-family: var(--mono); font-size: 11px; }
+html[data-skin="studio"] .bar { border-radius: 2px; background: color-mix(in srgb, var(--fg) 18%, transparent); opacity: 1; }
+html[data-skin="studio"] .bar-col:last-child .bar { background: var(--accent); }
+html[data-skin="studio"] .bar-n { opacity: 0; }
+html[data-skin="studio"] .bar-col:hover .bar-n, html[data-skin="studio"] .bar-col:last-child .bar-n { opacity: 1; }
+html[data-skin="studio"] .bar-col:last-child .bar-l { color: var(--fg); }
+/* Cards: a picture and a caption */
+html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .grid { gap: 32px 24px; padding: 20px 28px 64px; }
+html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .card,
+html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .card:hover { border: 0; box-shadow: none; background: none; overflow: visible; transform: none; }
+html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .thumb { border: 1px solid var(--line); border-radius: var(--r); transition: border-color .15s; }
+html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .card:hover .thumb { border-color: var(--muted); }
+html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .card-body { padding: 12px 2px 0; }
+html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .card-tags { padding: 8px 2px 0; margin: 0; }
+html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .card.selected .thumb { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+html[data-skin="studio"] .card-title { font-weight: 500; }
+/* The folder color shows on the folder name below, not as a stripe over the picture. */
+html[data-skin="studio"]:not([data-layout="list"]):not([data-layout="compact"]) .card.has-fc::before { display: none; }
+html[data-skin="studio"] .card-host, html[data-skin="studio"] .card-dates { font-family: var(--mono); font-size: 11.5px; }
+html[data-skin="studio"] .tag { border: 0; padding: 0; color: var(--muted); }
+html[data-skin="studio"] .tag::before { content: "·"; margin-right: 6px; }
+html[data-skin="studio"] .hash { background: none; padding: 0 6px 0 0; font-family: var(--mono); font-size: 11.5px; }
+html[data-skin="studio"] .hash:hover { color: var(--fg); }
+/* Floating layers */
+html[data-skin="studio"] .menu, html[data-skin="studio"] dialog { border-radius: var(--r); }
 
 /* ======================================================================
    GOOGLE: like a Google app. Tonal surfaces instead of outlines, a wide
