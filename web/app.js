@@ -127,8 +127,15 @@ const savePrefs = () => {
   writeStore('crumbs.prefs', prefs);
   if (!prefsFromServer) return; // not before the account's own settings arrived
   clearTimeout(prefsUpload);
-  prefsUpload = setTimeout(() => { if (S.me && !S.guest) api('PUT', '/api/me/prefs', syncedPrefs()).catch(() => {}); }, 800);
+  prefsUpload = setTimeout(() => { prefsUpload = 0; if (S.me && !S.guest) api('PUT', '/api/me/prefs', syncedPrefs()).catch(() => {}); }, 800);
 };
+// Closing or reloading right after a change: send it now, or the account's older settings would come back.
+addEventListener('pagehide', () => {
+  if (!prefsUpload || !S.me || S.guest) return;
+  clearTimeout(prefsUpload);
+  prefsUpload = 0;
+  fetch('/api/me/prefs', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(syncedPrefs()), keepalive: true }).catch(() => {});
+});
 
 // What a card shows. Image, title, link, folder and tags by default.
 const FIELDS = [
@@ -1255,7 +1262,22 @@ const HOME_MAX_TILES = 6;
 function homeLayout() {
   const l = prefs.home || {};
   const ok = (list, known, def) => (Array.isArray(list) ? list.filter((x, i) => known[x] && list.indexOf(x) === i) : def.slice());
-  return { tiles: ok(l.tiles, HOME_TILES, HOME_DEFAULT.tiles).slice(0, HOME_MAX_TILES), panels: ok(l.panels, HOME_PANELS, HOME_DEFAULT.panels) };
+  const out = { tiles: ok(l.tiles, HOME_TILES, HOME_DEFAULT.tiles).slice(0, HOME_MAX_TILES), panels: ok(l.panels, HOME_PANELS, HOME_DEFAULT.panels) };
+  if (Array.isArray(l.side)) out.side = l.side.filter((x) => x !== 'crumbs' && out.panels.includes(x));
+  return out;
+}
+// On wide screens the Google style has a second column on the right of Home. l.side
+// says which panels are in it; until you move one, that's everything above the crumbs.
+const SIDE_MQ = matchMedia('(min-width: 1200px)');
+const homeHasSide = () => prefs.skin === 'google' && SIDE_MQ.matches;
+SIDE_MQ.addEventListener('change', () => { if (prefs.skin === 'google') filterGrid(); });
+function sidePanels(l) {
+  return l.side || l.panels.slice(0, Math.max(0, l.panels.indexOf('crumbs')));
+}
+// Adds a panel at the end: of the side column when there is one, of Home otherwise.
+function addPanel(l, id) {
+  if (!homeHasSide() || id === 'crumbs') l.panels.push(id);
+  else placeInHome(l, id, { ref: null, col: 'side' });
 }
 function saveHome(l) { prefs.home = l; savePrefs(); filterGrid(); }
 function addedSince(d) { const t = d.getTime() / 1000; return S.list.filter((b) => (b.created || 0) >= t).length; }
@@ -1269,8 +1291,14 @@ function layoutHome() {
   if (!on && homeEdit) { homeEdit = false; layoutHeader(); }
   $('#home-top').hidden = !on;
   $('#home-bottom').hidden = !on || homeEdit;
+  const side = on && homeHasSide() ? sidePanels(l) : [];
+  const withSide = side.length > 0 && !homeEdit;
+  $('#home-side').hidden = !withSide;
+  $('#main').classList.toggle('with-side', withSide);
+  if (!withSide) $('#home-side').replaceChildren();
   if (!on) return true;
-  const at = l.panels.indexOf('crumbs');
+  const main = l.panels.filter((p) => !side.includes(p));
+  const at = main.indexOf('crumbs');
   // Rebuilding the panels must not steal the cursor from a panel's search box.
   const ae = document.activeElement;
   const keep = ae?.dataset?.hpanel ? { k: ae.dataset.hpanel, s: ae.selectionStart, e: ae.selectionEnd } : null;
@@ -1283,7 +1311,9 @@ function layoutHome() {
   };
   const hdr = h('div', { class: 'home-head' + (homeEdit ? ' edit-banner' : '') },
     homeEdit ? h('strong', { text: 'Editing Home' }) : null,
-    homeEdit ? h('span', { class: 'small', text: 'Hold and drag to move, also in the header and between the header and Home. × removes, add more at the bottom.' }) : null,
+    homeEdit ? h('span', { class: 'small', text: homeHasSide()
+      ? 'Hold and drag to move: up, down, to the side column, or into the header. × removes, add more at the bottom.'
+      : 'Hold and drag to move, also in the header and between the header and Home. × removes, add more at the bottom.' }) : null,
     h('span', { class: 'spacer' }),
     homeEdit ? h('button', { type: 'button', class: 'btn small', text: 'Reset', onclick: () => {
       delete prefs.header;
@@ -1292,17 +1322,30 @@ function layoutHome() {
     homeEdit
       ? h('button', { type: 'button', class: 'btn small primary', text: 'Done', onclick: () => { homeEdit = false; layoutHeader(); filterGrid(); } })
       : h('button', { type: 'button', class: 'icon-btn', title: 'Edit Home and the header', 'aria-label': 'Edit Home and the header', onclick: () => { homeEdit = true; layoutHeader(); filterGrid(); } }, icon('edit')));
-  const top = h('div', { class: 'home' + (homeEdit ? ' editing' : '') }, hdr);
+  const top = h('div', { class: 'home' + (homeEdit ? ' editing' : '') }, withSide ? null : hdr);
   if (homeEdit) {
-    placeBlocks(top, l.panels, l);
+    if (homeHasSide()) {
+      const mainCol = h('div', { class: 'home-col', 'data-col': 'main' }), sideCol = h('div', { class: 'home-col home-side', 'data-col': 'side' });
+      placeBlocks(mainCol, main, l);
+      placeBlocks(sideCol, l.panels.filter((p) => side.includes(p)), l);
+      if (!main.length) mainCol.append(h('p', { class: 'col-empty', text: 'Drop panels here' }));
+      if (!side.length) sideCol.append(h('p', { class: 'col-empty', text: 'Drop panels here to put them on the side' }));
+      top.append(h('div', { class: 'home-cols' }, mainCol, sideCol));
+    } else placeBlocks(top, l.panels, l);
     top.append(addBar(l));
     $('#home-top').replaceChildren(top);
     $('#home-bottom').replaceChildren();
     return false;
   }
-  placeBlocks(top, at < 0 ? l.panels : l.panels.slice(0, at), l);
+  placeBlocks(top, at < 0 ? main : main.slice(0, at), l);
+  $('#home-top').hidden = withSide && !top.children.length;
+  if (withSide) {
+    const col = h('div', { class: 'home home-side' }, hdr);
+    placeBlocks(col, l.panels.filter((p) => side.includes(p)), l);
+    $('#home-side').replaceChildren(col);
+  }
   const bottom = h('div', { class: 'home' });
-  if (at >= 0) placeBlocks(bottom, l.panels.slice(at + 1), l);
+  if (at >= 0) placeBlocks(bottom, main.slice(at + 1), l);
   $('#home-top').replaceChildren(top);
   $('#home-bottom').replaceChildren(bottom);
   refocus();
@@ -1334,13 +1377,15 @@ function editable(el, kind, id, l) {
     e.stopPropagation();
     dragWithGhost(el, e,
       (x, y) => {
-        const under = document.elementFromPoint(x, y)?.closest(`[data-kind="${kind}"]`);
-        if (under && under !== el) {
+        if (kind === 'tile') {
+          const under = document.elementFromPoint(x, y)?.closest('[data-kind="tile"]');
+          if (!under || under === el) return null;
           const r = under.getBoundingClientRect();
-          const after = kind === 'tile' || r.height < 120 ? x > r.left + r.width / 2 : y > r.top + r.height / 2;
-          return { where: 'home', ref: under.dataset.id, after, el: under };
+          return { where: 'home', ref: under.dataset.id, after: x > r.left + r.width / 2, el: under };
         }
-        if (kind === 'panel' && PANEL_HEADER[id]) {
+        const ho = homeDrop(x, y);
+        if (ho && ho.ref !== id && (ho.ref || ho.col) && !(id === 'crumbs' && ho.col === 'side')) return { ...ho, where: 'home' };
+        if (PANEL_HEADER[id]) {
           const hd = headerDrop(x, y);
           if (hd) return { ...hd, where: 'header' };
         }
@@ -1349,8 +1394,10 @@ function editable(el, kind, id, l) {
       (spot) => {
         if (spot.where === 'header') {
           l.panels = l.panels.filter((p) => p !== id);
+          if (l.side) l.side = l.side.filter((p) => p !== id);
           return saveLayouts(placeInHeader(headerLayout(), PANEL_HEADER[id], spot), l);
         }
+        if (kind === 'panel') return saveHome(placeInHome(l, id, spot));
         list.splice(list.indexOf(id), 1);
         list.splice(list.indexOf(spot.ref) + (spot.after ? 1 : 0), 0, id);
         saveHome(l);
@@ -1371,11 +1418,11 @@ function addBar(l) {
     missing.length ? h('div', { class: 'add-group' }, h('strong', { text: 'Add to the header' }),
       ...missing.map((id) => chip(HEADER_ITEMS[id], () => addToHeader(id)))) : null,
     panels.length ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a panel' }),
-      ...panels.map((p) => chip(HOME_PANELS[p], () => { l.panels.push(p); saveHome(l); }))) : null,
+      ...panels.map((p) => chip(HOME_PANELS[p], () => { addPanel(l, p); saveHome(l); }))) : null,
     tiles.length && l.tiles.length >= HOME_MAX_TILES ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a stat' }),
       h('span', { class: 'muted small', text: `Up to ${HOME_MAX_TILES} stats. Remove one to add another.` })) : null,
     tiles.length && l.tiles.length < HOME_MAX_TILES ? h('div', { class: 'add-group' }, h('strong', { text: 'Add a stat' }),
-      ...tiles.map((t) => chip(HOME_TILES[t].label, () => { l.tiles.push(t); if (!l.panels.includes('stats')) l.panels.unshift('stats'); saveHome(l); }))) : null);
+      ...tiles.map((t) => chip(HOME_TILES[t].label, () => { l.tiles.push(t); if (!l.panels.includes('stats')) { l.panels.unshift('stats'); if (l.side) l.side.push('stats'); } saveHome(l); }))) : null);
 }
 
 function homeBlock(id, l) {
@@ -1401,7 +1448,7 @@ function homeBlock(id, l) {
         return editable(el, 'tile', t, l);
       });
       const el = h('div', { class: 'stats' }, ...(tiles.length ? tiles : [none('No stats. Add some below.')]));
-      return homeEdit ? editable(h('div', { class: 'stats-wrap' }, el), 'panel', id, l) : el;
+      return homeEdit ? editable(h('div', { class: 'stats-wrap' }, h('div', { class: 'stats-grip', text: 'Stats' }), el), 'panel', id, l) : el;
     }
     case 'crumbs':
       return editable(h('div', { class: 'panel crumbs-block' }, icon('all'),
@@ -1604,14 +1651,30 @@ function homeDrop(x, y) {
   const under = document.elementFromPoint(x, y);
   const home = under?.closest('#home-top .home.editing');
   if (!home) return null;
-  const p = under.closest('[data-kind="panel"]');
-  if (!p) return { ref: null, after: true, el: home };
+  const box = under.closest('[data-col]'), col = box?.dataset.col;
+  let p = under.closest('[data-kind="panel"]');
+  if (!p && box) { // a gap or the space below: the nearest panel of that column
+    const off = (el) => { const r = el.getBoundingClientRect(); return Math.max(r.top - y, y - r.bottom, 0) + Math.max(r.left - x, x - r.right, 0); };
+    p = [...box.querySelectorAll('[data-kind="panel"]')].sort((a, b) => off(a) - off(b))[0];
+  }
+  if (!p) return { ref: null, after: true, col, el: box || home };
   const r = p.getBoundingClientRect();
-  const after = r.height < 120 ? x > r.left + r.width / 2 : y > r.top + r.height / 2;
-  return { ref: p.dataset.id, after, el: p };
+  // Next to each other in a row: left or right half. Everything else: upper or lower half.
+  const alone = col === 'side' || p.dataset.id === 'stats' || p.dataset.id === 'crumbs';
+  const after = r.height < 120 && !alone ? x > r.left + r.width / 2 : y > r.top + r.height / 2;
+  return { ref: p.dataset.id, after, col, el: p };
 }
 function placeInHome(l, panel, hd) {
+  if (hd.col) {
+    l.side = sidePanels(l).filter((p) => p !== panel);
+    if (hd.col === 'side') l.side.push(panel);
+  }
   l.panels = l.panels.filter((p) => p !== panel);
+  if (!hd.ref && hd.col === 'side') { // the end of the side column, above the crumbs where there's one column
+    const last = Math.max(...l.side.map((p) => l.panels.indexOf(p))), at = l.panels.indexOf('crumbs');
+    l.panels.splice(last >= 0 ? last + 1 : at < 0 ? l.panels.length : at, 0, panel);
+    return l;
+  }
   const i = hd.ref ? l.panels.indexOf(hd.ref) : -1;
   if (i < 0) l.panels.push(panel); else l.panels.splice(i + (hd.after ? 1 : 0), 0, panel);
   return l;

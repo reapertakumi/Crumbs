@@ -1095,6 +1095,7 @@ dialog.copy-dlg { width: min(760px, calc(100vw - 32px)); }
 .crumbs-block { display: flex; align-items: center; gap: 14px; padding: 22px 18px; border-style: dashed; }
 .crumbs-block > svg { width: 26px; height: 26px; fill: none; stroke: var(--fg); stroke-width: 1.8; }
 .crumbs-block h3 { margin: 0 0 2px; font-size: 15px; }
+.stats-grip { padding: 0 4px 10px 14px; font-size: 13px; font-weight: 600; color: var(--muted); } /* a place to grab all stats at once */
 .stats-wrap { position: relative; padding: 12px; border: 1px dashed var(--line); border-radius: 16px; }
 
 /* Editing Home: dashed outlines, a little lift, and a banner */
@@ -1208,9 +1209,9 @@ html[data-calm] *, html[data-calm] *::before, html[data-calm] *::after {
 /* Header items as Home panels */
 .hp-search { position: relative; display: block; }
 .hp-search svg { position: absolute; left: 14px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
-:is(#home-top, #home-bottom) .hp-input { width: 100%; height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); font: inherit; font-size: 15px; }
-:is(#home-top, #home-bottom) .hp-search .hp-input { padding-left: 42px; }
-:is(#home-top, #home-bottom) .hp-input:focus { outline: none; border-color: var(--fg); }
+:is(#home-top, #home-side, #home-bottom) .hp-input { width: 100%; height: 46px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); font: inherit; font-size: 15px; }
+:is(#home-top, #home-side, #home-bottom) .hp-search .hp-input { padding-left: 42px; }
+:is(#home-top, #home-side, #home-bottom) .hp-input:focus { outline: none; border-color: var(--fg); }
 .hp-add { display: flex; gap: 8px; }
 .hp-add .btn { height: 46px; flex: none; }
 .hp-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
