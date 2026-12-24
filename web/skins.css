@@ -115,7 +115,7 @@ html[data-skin="google"]:is([data-bg="plain"], :not([data-bg])):not([data-bgcolo
 /* Header */
 html[data-skin="google"] .top { background: var(--frame); border-bottom: 0; }
 html[data-skin="google"] .brand { font-weight: 400; font-size: 22px; }
-html[data-skin="google"] .logo .lg-c { fill: var(--accent); }
+html[data-skin="google"][data-dark] .logo .lg-c { fill: #fff; }
 html[data-skin="google"] .top .logo .lg-h { fill: var(--frame); }
 @media (min-width: 1000px) {
   html[data-skin="google"] .top-center .search { width: clamp(220px, 100vw - 900px, 640px); }
