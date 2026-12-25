@@ -9,7 +9,7 @@ const looksHere = () => Object.keys(PANEL_LOOKS).filter((k) => k !== 'original' 
 function panelLook() {
   const v = prefs.panelLook?.[prefs.skin];
   if (looksHere().includes(v)) return v;
-  return prefs.skin === 'classic' ? 'pictures' : 'original';
+  return prefs.skin === 'classic' ? 'pictures' : STYLES[prefs.skin].look || 'original';
 }
 function setPanelLook(v) {
   prefs.panelLook = { ...prefs.panelLook, [prefs.skin]: v };
@@ -25,6 +25,8 @@ function shortAge(sec) {
   if (d < 60) return `${Math.floor(d / 7)} wk`;
   return d < 730 ? `${Math.floor(d / 30.4)} mo` : `${Math.floor(d / 365)} y`;
 }
+// In the Pictures look these are a row of pictures instead of a list.
+const picRow = (id) => id === 'newest' || (id === 'uncat' && prefs.skin === 'cinema') || (id === 'rediscover' && prefs.skin === 'album');
 const tint = (el, color) => { if (color) el.style.setProperty('--c', color); return el; };
 
 // ---------- crumbs: newest, favorites, rediscover ----------
@@ -37,7 +39,7 @@ function crumbRows(id, list, look) {
   const thumb = (b) => (b.thumb ? h('img', { class: 'p-thumb', src: b.thumb, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'p-thumb p-letter', text: firstLetter(b.name || hostOf(b.url)) }));
   const name = (b) => h('span', { class: 'p-name', text: b.name || b.url });
   const sub = (t, cls = '') => h('span', { class: 'p-sub ' + cls, text: t });
-  if (look === 'pictures' && id === 'newest') {
+  if (look === 'pictures' && picRow(id)) {
     return [h('div', { class: 'p-pics' }, ...list.map((b) => row(b, 'p-pic', thumb(b), name(b), sub([shortAge(b.created), hostOf(b.url)].filter(Boolean).join(' · ')))))];
   }
   return list.slice(0, 5).map((b) => {
@@ -46,6 +48,26 @@ function crumbRows(id, list, look) {
     if (look === 'tabs') return row(b, 'p-row', mark(b), name(b), sub(S.fmap.get(b.folderId)?.name || 'Uncategorized', 'p-host'), sub(shortAge(b.created), 'p-age'));
     return row(b, 'p-row', mark(b), h('span', { class: 'p-two' }, name(b), sub(hostOf(b.url))), sub(shortAge(b.created), 'p-age'));
   });
+}
+
+// ---------- spotlight: the newest crumb with a picture, large ----------
+
+function spotlight(cls) {
+  const list = [...S.list].sort((a, b) => (b.created || 0) - (a.created || 0));
+  const b = list.find((x) => x.thumb) || list[0];
+  if (!b) return h('div', { class: cls + ' spot none' }, h('p', { class: 'muted', text: 'No crumbs yet. Hit “Add” and drop your first one.' }));
+  const go = { href: b.url, target: prefs.newTab ? '_blank' : null, rel: 'noopener noreferrer' };
+  const f = S.fmap.get(b.folderId);
+  return tint(h('div', { class: cls + ' spot' },
+    h('a', { class: 'spot-pic', ...go, tabindex: '-1', 'aria-hidden': 'true' }, b.thumb ? h('img', { src: b.thumb, alt: '', decoding: 'async' }) : h('span', { class: 'p-letter', text: firstLetter(b.name || hostOf(b.url)) })),
+    h('div', { class: 'spot-body' },
+      h('span', { class: 'spot-cap', text: 'Newest crumb' }),
+      h('h3', {}, h('a', { ...go, text: b.name || b.url })),
+      b.description ? h('p', { text: b.description }) : null,
+      h('span', { class: 'spot-sub' }, f ? h('b', { text: f.name }) : null, hostOf(b.url)),
+      h('div', { class: 'spot-acts' },
+        h('a', { class: 'btn primary', ...go, text: 'Open' }),
+        h('button', { type: 'button', class: 'btn', 'aria-pressed': String(!!b.pinned), onclick: () => bulk(b.pinned ? 'unpin' : 'pin', {}, [b.id]) }, icon('star'), b.pinned ? 'Favorite' : 'Add to favorites')))), f?.color);
 }
 
 // ---------- counts: folders, tags, sites ----------
@@ -95,10 +117,10 @@ function monthBars(months) {
 // Tabs puts panels that belong together in one box; Overview joins the stats and
 // the months. While editing, every panel stands alone so it can be moved or removed.
 const TAB_GROUPS = [
-  { key: 'lists', ids: ['newest', 'favorites', 'rediscover'] },
+  { key: 'lists', ids: ['newest', 'uncat', 'favorites', 'rediscover'] },
   { key: 'counts', ids: ['folders', 'tags', 'sites'] },
 ];
-const TAB_NAMES = { newest: 'Newest', favorites: 'Favorites', rediscover: 'Rediscover', folders: 'Folders', tags: 'Tags', sites: 'Sites' };
+const TAB_NAMES = { newest: 'Newest', uncat: 'Uncategorized', favorites: 'Favorites', rediscover: 'Rediscover', folders: 'Folders', tags: 'Tags', sites: 'Sites' };
 
 function tabBox(group, ids, l) {
   const cur = ids.includes(prefs.panelTabs?.[group.key]) ? prefs.panelTabs[group.key] : ids[0];
@@ -127,6 +149,10 @@ function overviewBox(l) {
 }
 
 function placeLook(into, ids, l, look) {
+  if (prefs.skin === 'bento' && !homeEdit) {
+    if (ids.length) into.append(h('div', { class: 'bento' }, ...ids.map((id) => { const el = homeBlock(id, l); el.classList.add('b-' + id); return el; })));
+    return;
+  }
   const done = new Set();
   let row = null;
   const put = (el, full) => {
@@ -158,6 +184,6 @@ function placeLook(into, ids, l, look) {
         continue;
       }
     }
-    put(homeBlock(id, l), id === 'stats' || id === 'crumbs' || (id === 'newest' && look === 'pictures') || (id === 'added' && look === 'tabs'));
+    put(homeBlock(id, l), id === 'stats' || id === 'crumbs' || id === 'spotlight' || (picRow(id) && look === 'pictures') || (id === 'added' && look === 'tabs'));
   }
 }

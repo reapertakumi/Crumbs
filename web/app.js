@@ -106,8 +106,11 @@ function writeStore(key, val) {
   try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* storage blocked */ }
 }
 
-// App styles and the colors they come with (Classic and Studio use the ones you picked).
-const SKINS = { classic: '', studio: '', google: 'google', dashboard: 'carbon' };
+// App styles (the list is in theme.js) and the colors they come with (Classic and Studio use the ones you picked).
+const STYLES = CRUMBS_STYLES;
+const SKINS = Object.fromEntries(Object.entries(STYLES).map(([k, s]) => [k, s.pal || '']));
+const topNav = (skin) => skin === 'dashboard' || ['bar', 'tabs'].includes(STYLES[skin].nav); // the menu is in the header
+const sideMenuHome = () => prefs.skin === 'classic' || STYLES[prefs.skin].nav === 'side'; // profile, and making folders, in the side menu
 const PALETTES_GONE = ['ink', 'grove', 'blush', 'notebook', 'graphite', 'indigo', 'harbor'];
 const prefs = Object.assign(
   {
@@ -177,7 +180,7 @@ function applyPrefs() {
   if (prefs.theme === 'light' || prefs.theme === 'dark') root.dataset.theme = prefs.theme;
   else delete root.dataset.theme;
   root.toggleAttribute('data-dark', prefs.theme === 'dark' || (prefs.theme !== 'light' && DARK_MQ.matches));
-  if (!(prefs.skin in SKINS)) prefs.skin = 'classic'; // a style that no longer exists
+  if (!Object.hasOwn(SKINS, prefs.skin)) prefs.skin = 'classic'; // a style that no longer exists
   if (PALETTES_GONE.includes(prefs.palette)) prefs.palette = SKINS[prefs.skin] || 'midnight';
   if (prefs.palette && prefs.palette !== 'mono') root.dataset.palette = prefs.palette;
   else delete root.dataset.palette;
@@ -196,6 +199,7 @@ function applyPrefs() {
   root.dataset.size = px < 210 ? 's' : px > 300 ? 'l' : 'm';
   root.dataset.layout = prefs.layout;
   root.dataset.skin = prefs.skin;
+  if (STYLES[prefs.skin].nav) root.dataset.nav = STYLES[prefs.skin].nav; else delete root.dataset.nav;
   root.toggleAttribute('data-calm', !!prefs.reduceMotion);
   const img = prefs.bg === 'image' ? readBgImage() : '';
   root.dataset.bg = prefs.bg === 'image' && !img ? 'plain' : prefs.bg;
@@ -1079,6 +1083,8 @@ function card(b) {
       h('span', { text: b.name })),
     h('div', { class: 'card-meta' }, h('span', { class: 'card-host', text: host }), tag),
     b.description ? h('p', { class: 'card-desc', text: b.description }) : null,
+    h('span', { class: 'card-age', text: shortAge(b.created) }), // these two only show in the row styles
+    h('span', { class: 'card-state' + (b.link === 2 ? ' bad' : ''), text: b.link === 2 ? 'Broken' : b.link === 1 ? 'OK' : '–' }),
     h('div', { class: 'card-dates' },
       b.created ? h('span', { class: 'd-created', text: 'Created ' + shortDate(b.created) }) : null,
       b.updated ? h('span', { class: 'd-updated', text: 'Updated ' + shortDate(b.updated) }) : null));
@@ -1128,6 +1134,7 @@ function inView(b) {
   if (S.view === null) return true;
   if (S.view === 0) return !b.folderId || !S.fmap.has(b.folderId);
   if (S.view === 'broken') return b.link === 2;
+  if (S.view === 'fav') return !!b.pinned;
   if (S.view === 'dupes') return duplicateIds().has(b.id);
   if (typeof S.view === 'string' && S.view.startsWith('tag:')) return (b.tags || []).includes(S.view.slice(4));
   if (typeof S.view === 'string' && S.view.startsWith('smart:')) { const f = smartById(S.view); return !!f && matchesSearch(b, smartTerms(f.query)); }
@@ -1139,6 +1146,7 @@ function viewTitle() {
   if (S.view === 0) return 'Uncategorized';
   if (S.view === 'trash') return 'Trash';
   if (S.view === 'broken') return 'Broken links';
+  if (S.view === 'fav') return 'Favorites';
   if (S.view === 'dupes') return 'Duplicates';
   if (typeof S.view === 'string' && S.view.startsWith('tag:')) return '#' + S.view.slice(4);
   if (typeof S.view === 'string' && S.view.startsWith('smart:')) return smartById(S.view)?.name || 'Smart folder';
@@ -1193,7 +1201,7 @@ function filterGrid() {
   const terms = S.q.toLowerCase().split(/\s+/).filter(Boolean);
   let shown = 0;
   for (const b of [...S.list, ...S.trash]) {
-    const ok = inView(b) && (!terms.length || matchesSearch(b, terms) || (copyHits.has(b.id) && terms.every((t) => !t.startsWith('#'))));
+    const ok = inView(b) && (typeof styleFilter !== 'function' || styleFilter(b)) && (!terms.length || matchesSearch(b, terms) || (copyHits.has(b.id) && terms.every((t) => !t.startsWith('#'))));
     cards.get(b.id).hidden = !ok;
     if (ok) shown++;
   }
@@ -1251,7 +1259,7 @@ const HOME_TILES = {
 };
 const HOME_PANELS = {
   stats: 'Stats', crumbs: 'All crumbs', added: 'Added lately', newest: 'Newest crumbs', favorites: 'Favorites',
-  sites: 'Top sites', folders: 'Biggest folders', tags: 'Top tags', rediscover: 'Rediscover',
+  uncat: 'Uncategorized', spotlight: 'Spotlight', sites: 'Top sites', folders: 'Biggest folders', tags: 'Top tags', rediscover: 'Rediscover',
   // Header items as panels (they can be dragged between the header and Home).
   'h-search': 'Search', 'h-add': 'Quick add', 'h-sort': 'Sort', 'h-view': 'View', 'h-theme': 'Day / Night',
 };
@@ -1259,29 +1267,35 @@ const HOME_DEFAULT = { tiles: ['crumbs', 'folders', 'tags', 'favorites', 'copies
 let homeEdit = false;
 const HOME_MAX_TILES = 6;
 
+// The styles with a Home of their own remember it apart; the first four share one.
+const homeStore = () => (STYLES[prefs.skin].home ? prefs.homeBy?.[prefs.skin] : prefs.home) || {};
+const homeDefault = () => ({ tiles: HOME_DEFAULT.tiles, panels: STYLES[prefs.skin].home?.panels || HOME_DEFAULT.panels });
 function homeLayout() {
-  const l = prefs.home || {};
+  const l = homeStore();
   const ok = (list, known, def) => (Array.isArray(list) ? list.filter((x, i) => known[x] && list.indexOf(x) === i) : def.slice());
-  const out = { tiles: ok(l.tiles, HOME_TILES, HOME_DEFAULT.tiles).slice(0, HOME_MAX_TILES), panels: ok(l.panels, HOME_PANELS, HOME_DEFAULT.panels) };
+  const out = { tiles: ok(l.tiles, HOME_TILES, homeDefault().tiles).slice(0, HOME_MAX_TILES), panels: ok(l.panels, HOME_PANELS, homeDefault().panels) };
   const side = homeSides()[prefs.skin];
   if (Array.isArray(side)) out.side = side.filter((x) => x !== 'crumbs' && out.panels.includes(x));
   return out;
 }
-// On wide screens Classic and Google have a second column on the right of Home. l.side
-// says which panels are in it. Until you move one, that's none in Classic and
-// everything above the crumbs in Google. Each style remembers its own.
+// On wide screens some styles (col in theme.js) have a second column on the right of Home.
+// l.side says which panels are in it. Until you move one, that's everything above the
+// crumbs in Google and what the style starts with in the others. Each remembers its own.
 const SIDE_MQ = matchMedia('(min-width: 1200px)');
-const sideSkin = () => prefs.skin === 'google' || prefs.skin === 'classic';
+const sideSkin = () => !!STYLES[prefs.skin].col;
 const homeHasSide = () => sideSkin() && SIDE_MQ.matches;
 SIDE_MQ.addEventListener('change', () => { if (sideSkin()) filterGrid(); });
-const homeSides = () => prefs.home?.sides || (Array.isArray(prefs.home?.side) ? { google: prefs.home.side } : {}); // .side: before Classic had one
+const homeSides = () => homeStore().sides || (Array.isArray(homeStore().side) ? { google: homeStore().side } : {}); // .side: before Classic had one
 function keepHome(l) {
   const sides = { ...homeSides() };
   if (l.side) sides[prefs.skin] = l.side; else delete sides[prefs.skin];
-  prefs.home = { tiles: l.tiles, panels: l.panels, sides };
+  const home = { tiles: l.tiles, panels: l.panels, sides };
+  if (STYLES[prefs.skin].home) prefs.homeBy = { ...prefs.homeBy, [prefs.skin]: home }; else prefs.home = home;
 }
 function sidePanels(l) {
-  return l.side || (prefs.skin === 'classic' ? [] : l.panels.slice(0, Math.max(0, l.panels.indexOf('crumbs'))));
+  if (l.side) return l.side;
+  if (prefs.skin === 'google') return l.panels.slice(0, Math.max(0, l.panels.indexOf('crumbs')));
+  return (STYLES[prefs.skin].home?.side || []).filter((p) => l.panels.includes(p));
 }
 // Adds a panel where you see it: in Google's side column, or right above the crumbs.
 function addPanel(l, id) {
@@ -1296,6 +1310,7 @@ function addedSince(d) { const t = d.getTime() / 1000; return S.list.filter((b) 
 function layoutHome() {
   const l = homeLayout();
   document.documentElement.dataset.panels = panelLook();
+  document.documentElement.toggleAttribute('data-homecol', sideSkin());
   const typed = !!S.q.trim();
   // Words typed in Home's own search panel keep Home on screen, results below it.
   const on = S.view === null && (!typed || (searchFrom === 'home' && l.panels.includes('h-search')));
@@ -1328,7 +1343,7 @@ function layoutHome() {
     h('span', { class: 'spacer' }),
     homeEdit ? h('button', { type: 'button', class: 'btn small', text: 'Reset', onclick: () => {
       delete prefs.header;
-      saveLayouts(null, { tiles: HOME_DEFAULT.tiles.slice(), panels: HOME_DEFAULT.panels.slice() });
+      saveLayouts(null, { tiles: homeDefault().tiles.slice(), panels: homeDefault().panels.slice() });
     } }) : null,
     homeEdit
       ? h('button', { type: 'button', class: 'btn small primary', text: 'Done', onclick: () => { homeEdit = false; layoutHeader(); filterGrid(); } })
@@ -1466,7 +1481,7 @@ function homeBlock(id, l) {
   const crumbs = (list) => (own ? list.map(link) : crumbRows(id, list, look));
   const counts = (items) => (own ? items.map((it) => row(it.label, it.n, it.fn)) : countRows(id, items, look));
   const none = (t) => h('p', { class: 'muted small', text: t });
-  const panel = (title, more, ...kids) => editable(h('div', { class: own ? 'panel' : 'pnl' },
+  const panel = (title, more, ...kids) => editable(h('div', { class: own ? 'panel' : 'pnl', 'data-p': id },
     h('div', { class: 'panel-head' }, h('h3', { text: title }), homeEdit ? null : more), ...kids), 'panel', id, l);
   const moreBtn = (label, view) => h('button', { type: 'button', class: 'linkish', text: label, onclick: () => selectView(view) });
 
@@ -1517,6 +1532,11 @@ function homeBlock(id, l) {
       const list = S.list.filter((b) => b.pinned).slice(0, 6);
       return panel('Favorites', null, ...(list.length ? crumbs(list) : [none('Right-click a crumb and pick “Add to favorites”.')]));
     }
+    case 'uncat': {
+      const list = S.list.filter((b) => !b.folderId || !S.fmap.has(b.folderId)).sort((a, b) => (b.created || 0) - (a.created || 0));
+      return panel('Uncategorized', list.length ? moreBtn(`All ${list.length}`, 0) : null, ...(list.length ? crumbs(list.slice(0, 6)) : [none('Every crumb has a folder. Nice.')]));
+    }
+    case 'spotlight': return editable(spotlight(own ? 'panel' : 'pnl'), 'panel', id, l);
     case 'sites': {
       const sites = new Map();
       for (const b of S.list) { const s = hostOf(b.url); if (s) sites.set(s, (sites.get(s) || 0) + 1); }
@@ -1566,7 +1586,7 @@ function homeBlock(id, l) {
         type: 'button', class: prefs[key] === v ? 'on' : null, 'aria-pressed': String(prefs[key] === v), text: label, disabled: homeEdit,
         onclick: () => { prefs[key] = v; savePrefs(); applyPrefs(); after?.(); filterGrid(); },
       })));
-      return panel('View', null, seg('layout', [['grid', 'Grid'], ['gallery', 'Gallery'], ['list', 'List'], ['compact', 'Compact']]));
+      return panel('View', null, seg('layout', [['grid', STYLES[prefs.skin].own || 'Grid'], ['gallery', 'Gallery'], ['list', 'List'], ['compact', 'Compact']]));
     }
     case 'h-theme': {
       const cur = THEME_ORDER.includes(prefs.theme) ? prefs.theme : 'system';
@@ -1611,11 +1631,11 @@ function headerLayout() {
   if (!seen.has('me')) out.right.push('me'); // the profile menu (and Settings) is always reachable
   return out;
 }
-// How the header shows it. In the Classic style the profile sits at the bottom of the
-// side menu and Add is always the last thing on the right.
+// How the header shows it. In Classic and the styles with the menu on the side, the profile
+// sits at the bottom of the side menu and Add is always the last thing on the right.
 function shownHeader() {
   const l = headerLayout();
-  if (prefs.skin !== 'classic') return l;
+  if (!sideMenuHome()) return l;
   const add = headerHas('add');
   withoutItem(withoutItem(l, 'me'), 'add');
   if (add) l.right.push('add');
@@ -1640,7 +1660,7 @@ function addToHeader(id) {
 
 function layoutHeader() {
   if (hdrDragging) return;
-  const l = shownHeader(), inSide = prefs.skin === 'classic';
+  const l = shownHeader(), inSide = sideMenuHome();
   const top = $('#top');
   top.classList.toggle('hedit', homeEdit);
   const placed = new Set();
@@ -1692,7 +1712,7 @@ function headerDrop(x, y) {
 function placeInHeader(l, id, hd) {
   withoutItem(l, id);
   const list = l[hd.zone];
-  if (hd.ref === 'add' && prefs.skin === 'classic') hd = { ...hd, ref: null }; // Add stays last
+  if (hd.ref === 'add' && sideMenuHome()) hd = { ...hd, ref: null }; // Add stays last
   const i = hd.ref ? list.indexOf(hd.ref) : -1;
   if (i < 0) list.push(id); else list.splice(i + (hd.after ? 1 : 0), 0, id);
   return l;
@@ -2439,7 +2459,7 @@ $('#side-resize').addEventListener('pointerdown', (e) => {
   const bar = e.currentTarget;
   bar.setPointerCapture(e.pointerId);
   document.body.classList.add('side-resizing');
-  const move = (ev) => setSideWidth(ev.clientX, false);
+  const move = (ev) => setSideWidth(ev.clientX - $('#sidebar').getBoundingClientRect().left, false);
   const up = () => {
     bar.removeEventListener('pointermove', move);
     document.body.classList.remove('side-resizing');
@@ -2519,7 +2539,7 @@ function renderTree() {
     if (!tabsIn.has(key)) tabsIn.set(key, []);
     tabsIn.get(key).push(b);
   }
-  const simpleRow = (view, ic, label, count) => h('div', { class: 'ti' + (S.view === view ? ' active' : '') },
+  const simpleRow = (view, ic, label, count) => h('div', { class: 'ti' + (S.view === view ? ' active' : ''), 'data-go': String(view) },
     h('span', { class: 'twisty none' }),
     icon(ic, 'ico'),
     h('button', { type: 'button', class: 'label', text: label, onclick: () => selectView(view) }),
@@ -2534,6 +2554,7 @@ function renderTree() {
   const parts = [
     simpleRow(null, 'home', 'Home', S.list.length),
     uncategorizedNode(tabsIn.get(0) || []),
+    STYLES[prefs.skin].home ? simpleRow('fav', 'star', 'Favorites', S.list.filter((b) => b.pinned).length) : null,
     ...smartRows(),
     trashRow,
     broken ? simpleRow('broken', 'alert', 'Broken links', broken) : null,
@@ -2581,11 +2602,11 @@ function renderTree() {
   if (typing?.isConnected) typing.focus();
 }
 
-// ---- Classic style: folders and tags are made right in the side menu ----
+// ---- Classic and the side menu styles: folders and tags are made right in the side menu ----
 // A "New folder" / "New tag" row on top of the list turns into a name field with
 // colors. Enter saves, Esc cancels.
 let maker = null; // { kind, parent, color, el }
-function makeInSide() { return prefs.skin === 'classic'; }
+const makeInSide = sideMenuHome;
 function makerRow(tab) {
   const kind = tab === 'tags' ? 'tag' : 'folder';
   return h('div', { class: 'ti new-row' },
@@ -4357,6 +4378,7 @@ const SEGMENTS = [['#set-theme', 'theme'], ['#set-layout', 'layout'], ['#set-ski
 function renderSettings() {
   renderCopyModes();
   showCopyStatus();
+  renderStylePicker();
   for (const [id, key] of SEGMENTS) {
     for (const b of $(id).querySelectorAll('button[data-v]')) {
       b.classList.toggle('on', b.dataset.v === prefs[key]);
@@ -4393,6 +4415,7 @@ function renderViewMenu() {
   const menu = document.getElementById('view-menu');
   if (!menu) return;
   for (const b of menu.querySelectorAll('#set-layout button[data-v]')) {
+    if (b.dataset.v === 'grid') b.textContent = STYLES[prefs.skin].own || 'Grid';
     b.classList.toggle('on', b.dataset.v === prefs.layout);
     b.setAttribute('aria-pressed', String(b.dataset.v === prefs.layout));
   }
@@ -4477,13 +4500,19 @@ for (const [id, key] of SEGMENTS) {
     if (key === 'bg' && b.dataset.v === 'image' && !readBgImage()) { $('#bg-file').click(); return; }
     if (key === 'size') prefs.scale = SIZE_PRESETS[b.dataset.v];
     if (key === 'skin' && b.dataset.v !== prefs.skin) {
-      // Google and Dashboard come with their own colors; the ones from before return with Classic and Studio.
+      // Most styles come with their own colors; the ones from before return with Classic and Studio.
       const own = Object.values(SKINS).filter(Boolean), next = SKINS[b.dataset.v];
       if (!own.includes(prefs.palette)) prefs.paletteBefore = prefs.palette;
       if (next) prefs.palette = next;
       else if (own.includes(prefs.palette)) prefs.palette = prefs.paletteBefore || 'midnight';
-      // Dashboard has tabs in the header instead of an open side menu (the menu button still opens it).
-      if (wide() && (b.dataset.v === 'dashboard' || prefs.skin === 'dashboard')) setSidebar(b.dataset.v !== 'dashboard');
+      // A style with its own way to lay out the crumbs starts with it; the layout from before returns afterwards.
+      const lays = !!STYLES[b.dataset.v].own;
+      if (lays && !prefs.layoutBefore) { prefs.layoutBefore = prefs.layout; prefs.layout = 'grid'; }
+      else if (lays) prefs.layout = 'grid';
+      else if (prefs.layoutBefore) { prefs.layout = prefs.layoutBefore; delete prefs.layoutBefore; }
+      // With the menu in the header the side menu starts closed (the menu button still opens it).
+      if (wide() && topNav(b.dataset.v) !== topNav(prefs.skin)) setSidebar(!topNav(b.dataset.v));
+      S.view = S.view === 'fav' && !STYLES[b.dataset.v].home ? null : S.view;
     }
     prefs[key] = b.dataset.v;
     savePrefs();
@@ -4650,7 +4679,7 @@ $('#reset-settings').addEventListener('click', async () => {
   });
   if (!ok) return;
   try { ['crumbs.prefs', 'crumbs.tree', 'crumbs.bgimg'].forEach((k) => localStorage.removeItem(k)); } catch { /* storage blocked */ }
-  delete prefs.header;
+  for (const k of ['header', 'homeBy', 'layoutBefore']) delete prefs[k];
   Object.assign(prefs, {
     theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
     newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders', sideW: 296,

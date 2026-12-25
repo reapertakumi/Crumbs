@@ -8,9 +8,11 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/skins.css">
+  <link rel="stylesheet" href="/styles.css">
   <script src="/theme.js"></script>
   <script src="/panels.js" defer></script>
   <script src="/app.js" defer></script>
+  <script src="/styles.js" defer></script>
   <script src="/skins.js" defer></script>
 </head>
 <body>
@@ -481,12 +483,7 @@
           </div>
           <div class="setting">
             <div class="setting-label">App style</div>
-            <div class="seg" id="set-skin">
-              <button type="button" data-v="classic">Classic</button>
-              <button type="button" data-v="studio">Studio</button>
-              <button type="button" data-v="google">Google</button>
-              <button type="button" data-v="dashboard">Dashboard</button>
-            </div>
+            <div class="style-grid" id="set-skin"></div>
           </div>
           <div class="setting">
             <div class="setting-label">Home panels</div>
@@ -515,6 +512,7 @@
               <option value="dracula">Dracula</option>
               <option value="contrast">High contrast</option>
               <option value="amoled">AMOLED black</option>
+              <optgroup label="From the app styles" id="set-palette-styles"></optgroup>
             </select>
           </div>
           <div class="setting">

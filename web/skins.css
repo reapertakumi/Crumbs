@@ -1,5 +1,6 @@
 /* ==========================================================================
-   App styles (Settings → App style): Classic, Studio, Google and Dashboard.
+   The first four app styles: Classic, Studio, Google and Dashboard. The others
+   are in styles.css.
    style.css is the base; each style below applies while
    <html data-skin="…"> says so. Studio and Google keep the side menu, Dashboard has
    tabs in the header (built by skins.js, like its to-do list and folder
@@ -28,8 +29,8 @@ html[data-skin="classic"] .hzone > [data-hitem] > .icon-btn { width: 36px; }
 html[data-skin="classic"] .hzone > [data-hitem] > .btn:not(.primary) { border-color: transparent; background: none; box-shadow: none; }
 html[data-skin="classic"] .hzone > [data-hitem] > .btn:not(.primary):hover, html[data-skin="classic"] .hzone > .dd.open > :is(.btn:not(.primary), .icon-btn) { background: var(--hover); }
 html[data-skin="classic"] .top-right { gap: 4px; }
-html[data-skin="classic"] .top-right > [data-hitem="add"] { margin-left: 8px; }
-html[data-skin="classic"] .top-right > [data-hitem="add"] > .menu { left: auto; right: 0; transform-origin: top right; }
+html:is([data-skin="classic"], [data-nav="side"]) .top-right > [data-hitem="add"] { margin-left: 8px; }
+html:is([data-skin="classic"], [data-nav="side"]) .top-right > [data-hitem="add"] > .menu { left: auto; right: 0; transform-origin: top right; }
 html[data-skin="classic"] .search #q { height: 36px; border-radius: var(--r-sm); }
 /* A short box that grows wide when you click it. */
 @media (min-width: 1200px) { html[data-skin="classic"] .search.open { width: min(680px, 100vw - 760px); } }
@@ -40,23 +41,23 @@ html[data-skin="classic"] .search #q { height: 36px; border-radius: var(--r-sm);
 }
 html[data-skin="classic"] .edit-banner .btn.primary { background: var(--bg); color: var(--fg); border-color: var(--bg); }
 /* Side menu: Studio's type, Classic's highlight */
-html[data-skin="classic"] .sidebar.add-in-header .side-actions { display: none; }
-html[data-skin="classic"] .sidebar.add-in-header .side-scroll { padding-top: 8px; }
+html:is([data-skin="classic"], [data-nav="side"]) .sidebar.add-in-header .side-actions { display: none; }
+html:is([data-skin="classic"], [data-nav="side"]) .sidebar.add-in-header .side-scroll { padding-top: 8px; }
 html[data-skin="classic"] .ti { min-height: 32px; font-size: 14px; }
 html[data-skin="classic"] .ti.active { font-weight: 500; }
 html[data-skin="classic"] :is(.ti, .side-tabs) .count { font-family: var(--mono); font-size: 11px; }
 html[data-skin="classic"] .side-tabs button { font-weight: 500; }
 /* Profile */
-html[data-skin="classic"] .side-foot:not([hidden]) { display: flex; align-items: center; gap: 4px; padding: 8px; border-top: 1px solid var(--line); }
-html[data-skin="classic"] .side-foot > .icon-btn { flex: none; border-radius: var(--r-sm); }
-html[data-skin="classic"] .side-foot #me-wrap { flex: 1; min-width: 0; }
-html[data-skin="classic"] .side-foot #me-dd { flex: 1; min-width: 0; position: static; }
-html[data-skin="classic"] .side-foot { position: relative; }
-html[data-skin="classic"] .side-foot .me-btn { flex-direction: row-reverse; justify-content: flex-end; width: 100%; height: 44px; padding: 0 8px; border-radius: var(--r-sm); position: relative; }
-html[data-skin="classic"] .side-foot .me-name { display: block; flex: 1; min-width: 0; max-width: none; text-align: left; font-weight: 500; }
-html[data-skin="classic"] .side-foot .avatar { --s: 30px; }
-html[data-skin="classic"] .side-foot #undo-dd { position: static; }
-html[data-skin="classic"] .side-foot .menu { top: auto; bottom: calc(100% + 6px); left: 8px; right: 8px; min-width: 0; width: auto; max-width: none; transform-origin: bottom left; }
+html:is([data-skin="classic"], [data-nav="side"]) .side-foot:not([hidden]) { display: flex; align-items: center; gap: 4px; padding: 8px; border-top: 1px solid var(--line); }
+html:is([data-skin="classic"], [data-nav="side"]) .side-foot > .icon-btn { flex: none; border-radius: var(--r-sm); }
+html:is([data-skin="classic"], [data-nav="side"]) .side-foot #me-wrap { flex: 1; min-width: 0; }
+html:is([data-skin="classic"], [data-nav="side"]) .side-foot #me-dd { flex: 1; min-width: 0; position: static; }
+html:is([data-skin="classic"], [data-nav="side"]) .side-foot { position: relative; }
+html:is([data-skin="classic"], [data-nav="side"]) .side-foot .me-btn { flex-direction: row-reverse; justify-content: flex-end; width: 100%; height: 44px; padding: 0 8px; border-radius: var(--r-sm); position: relative; }
+html:is([data-skin="classic"], [data-nav="side"]) .side-foot .me-name { display: block; flex: 1; min-width: 0; max-width: none; text-align: left; font-weight: 500; }
+html:is([data-skin="classic"], [data-nav="side"]) .side-foot .avatar { --s: 30px; }
+html:is([data-skin="classic"], [data-nav="side"]) .side-foot #undo-dd { position: static; }
+html:is([data-skin="classic"], [data-nav="side"]) .side-foot .menu { top: auto; bottom: calc(100% + 6px); left: 8px; right: 8px; min-width: 0; width: auto; max-width: none; transform-origin: bottom left; }
 /* Making folders and tags */
 .new-row { color: var(--muted); }
 .new-row:hover { color: var(--fg); }
@@ -77,15 +78,15 @@ html[data-skin="classic"] .side-foot .menu { top: auto; bottom: calc(100% + 6px)
 
 /* Wide screens: Home has a second column on the right (#home-side). Which panels are in it is up to you: edit Home and drag. */
 @media (min-width: 1200px) {
-  html:is([data-skin="google"], [data-skin="classic"]) .main.with-side { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto auto auto 1fr; align-items: start; }
-  html:is([data-skin="google"], [data-skin="classic"]) .main.with-side > * { grid-column: 1; }
-  html:is([data-skin="google"], [data-skin="classic"]) .main.with-side > #home-side { grid-column: 2; grid-row: 1 / span 5; padding: 14px 16px 16px 0; }
-  html:is([data-skin="google"], [data-skin="classic"]) .main.with-side > #home-top { padding-top: 16px; }
-  html:is([data-skin="google"], [data-skin="classic"]) .home-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; }
-  html:is([data-skin="google"], [data-skin="classic"]) .home-col { display: grid; gap: 16px; align-content: start; min-height: 160px; min-width: 0; border-radius: 20px; }
-  html:is([data-skin="google"], [data-skin="classic"]) .home-col.home-side { padding: 0 0 40px; }
-  html:is([data-skin="google"], [data-skin="classic"]) .col-empty { display: grid; place-items: center; margin: 0; min-height: 160px; padding: 16px; border: 2px dashed var(--line); border-radius: 20px; color: var(--muted); text-align: center; }
-  html:is([data-skin="google"], [data-skin="classic"]) .home-side { gap: 10px; }
+  html[data-homecol] .main.with-side { display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto auto auto 1fr; align-items: start; }
+  html[data-homecol] .main.with-side > * { grid-column: 1; }
+  html[data-homecol] .main.with-side > #home-side { grid-column: 2; grid-row: 1 / span 5; padding: 14px 16px 16px 0; }
+  html[data-homecol] .main.with-side > #home-top { padding-top: 16px; }
+  html[data-homecol] .home-cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; }
+  html[data-homecol] .home-col { display: grid; gap: 16px; align-content: start; min-height: 160px; min-width: 0; border-radius: 20px; }
+  html[data-homecol] .home-col.home-side { padding: 0 0 40px; }
+  html[data-homecol] .col-empty { display: grid; place-items: center; margin: 0; min-height: 160px; padding: 16px; border: 2px dashed var(--line); border-radius: 20px; color: var(--muted); text-align: center; }
+  html[data-homecol] .home-side { gap: 10px; }
 }
 
 /* ======================================================================

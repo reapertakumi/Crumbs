@@ -2,11 +2,19 @@
 
 ## Unreleased
 
-- **App styles** (Settings → Appearance): Classic (the default) and Studio stay, and two are new, each with its own colors for day and night:
+- **App styles** (Settings → Appearance), picked from small drawings. Classic (the default) and Studio stay; the new ones have their own colors for day and night:
   - **Classic** has a new layout: the profile is at the bottom of the side menu, a solid Add button is at the far right of the header, the search bar grows wide when you click it, and folders and tags are made right in the side menu. Edit Home to drag panels into a column on the right.
   - **Google**: a side menu, tonal surfaces, a wide search bar and Google Sans. On wide screens Home has a side column; edit Home to drag panels between it, the top and the bottom.
   - **Dashboard**: tabs and folders in the header, a short list of what needs attention, and one-click folder buttons in Uncategorized.
+  - **18 more**, each with its own font and its own Home, which you can edit as usual:
+    - Menu on the side: Harbor, Two columns, Tree.
+    - Menu in the header: Mono, Floating bar, Start page, Folder tabs.
+    - Lists and reading: Mail (a click shows the crumb and its saved text next to the list), Table (columns you can sort, with filters),
+      Timeline (sorted by day), Reader.
+    - Pictures first: Wall, Cinema, Posters, Mosaic, Album.
+    - Overviews: Bento, Numbers.
   - Media, Bold, Editorial and Soft are gone; accounts using one go back to Classic.
+- **New Home panels:** Spotlight (the newest crumb with a picture, large) and Uncategorized, for every style.
 - **Home panels** have four looks: Quiet, Pictures, Overview and Tabs. Pick one in Settings → Appearance, or while editing Home; each app style remembers its own.
 - Editing Home: a panel dropped on the crumbs goes above them, not to the end of the page. Below has its own marked spot.
 - Side menu: switching between Folders and Tags no longer makes it jump.

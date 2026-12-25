@@ -508,6 +508,7 @@ dialog.ask { width: min(400px, calc(100vw - 32px)); }
   .grid2 { grid-template-columns: 1fr; }
   .modal-body { padding: 18px 16px 20px; }
   .hint { display: none; }
+  .top { overflow-x: clip; } /* the hidden undo button must not widen the page */
 }
 
 /* ---------- v3: avatars (filled icons) ---------- */

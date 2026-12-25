@@ -144,7 +144,7 @@ Your Crumbs in an app, plus **Share → Crumbs** from any app on your phone (Chr
 - **Export** to the same formats.
 
 ### Your look
-- Four **app styles**: **Classic**, **Studio** and **Google** with a side menu, and **Dashboard** with tabs in the header. **Light, dark or system** theme, many color palettes and accent colors.
+- 22 **app styles**, picked from small drawings: **Classic**, **Studio**, **Google**, **Dashboard** and 18 more, from a mail-like list and a sortable table to picture walls. Some have a side menu, others have the menu in the header. **Light, dark or system** theme, many color palettes and accent colors.
 - Four looks for the **Home panels**: Quiet, Pictures, Overview and Tabs.
 - Four **layouts**: Grid, Gallery, List and Compact. A **size slider** (or Ctrl + scroll) makes cards bigger or
   smaller.

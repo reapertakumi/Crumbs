@@ -109,6 +109,7 @@ function skinRefresh() {
   fileControls(on && S.view === 0);
   renderNav(on);
   renderTodos(on);
+  styleRefresh(); // styles.js
   if (y === 0 && scrollY) scrollTo(0, 0); // things added on top shouldn't push the page down
 }
 
