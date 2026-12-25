@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Four layouts for phones** (Settings → Appearance → Phone layout). They go with every app style, theme and color; computers and tablets stay as they are:
+  - **Bottom bar** (new default): Home, Folders, Add, Search and You within thumb reach.
+  - **Search at the bottom:** menu, search and Add in one bar, your folders as buttons on top.
+  - **Compact list:** the most crumbs per screen. Swipe a row to the left for Star, Move and Trash.
+  - **Side menu:** the layout from before, with the search on its own row.
+- On phones, hold a crumb for its menu (also on the iPhone). Windows come up from the bottom, Save stays in reach, and the numbers on Home take one line.
 - **New settings:**
   - Admin → Backups: the time of the daily backup and how many to keep.
   - Settings → Behavior: when the Trash empties (1 day to 1 year, or never), and after how long without use you are signed out.

@@ -1,0 +1,214 @@
+/* The four layouts for phones (Settings → Appearance → Phone layout). html[data-phone] is only
+   set on narrow screens (theme.js / app.js), so nothing here touches tablets or computers.
+     bar      Home, Folders, Add, Search and You at the bottom
+     dock     menu, search and Add in one bar at the bottom, folders as chips on top
+     compact  a tight list, swipe a row for quick actions
+     menu     header, search on its own row, side menu */
+
+#phone-bar, #phone-chips, #phone-add { display: none; }
+#phone-you { position: fixed; }
+
+html[data-phone] {
+  --side-w: min(86vw, 330px);
+  --safe: env(safe-area-inset-bottom, 0px);
+  #app { -webkit-touch-callout: none; }
+
+  /* names in full instead of one cut-off line */
+  &:not([data-layout="compact"]) .card-title { align-items: flex-start; }
+  &:not([data-layout="compact"]) .card-title span { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  .card-title .fav { margin-top: 2px; }
+
+  /* the box to tick only shows while you select: hold a crumb, then Select */
+  body:not(.selecting) .card-check { opacity: 0; pointer-events: none; }
+  .card-edit { width: 36px; height: 36px; }
+  &:is([data-skin="timeline"], [data-skin="twocol"])[data-layout="grid"] .card-body { padding-right: 48px; }
+  .ti { min-height: 44px; font-size: 15.5px; }
+  .ti .label { padding: 11px 0; }
+
+  /* the numbers in one line */
+  #app .home:not(.editing) > :is(.stats, .pstats) {
+    display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 0; padding: 10px 0; overflow-x: auto; scrollbar-width: none; border: 0; border-radius: 16px; background: var(--soft);
+    &::-webkit-scrollbar { display: none; }
+    > :is(.stat, .pst) {
+      flex: 1 0 23.5%; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; margin: 0; padding: 4px 3px; text-align: center; border: 0; border-radius: 0; background: none; box-shadow: none; text-decoration: none;
+      > svg { display: none; }
+      strong { order: 0; font-size: 20px; line-height: 1.25; }
+      > span { order: 1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+      & + :is(.stat, .pst) { border-left: 1px solid var(--line); }
+    }
+  }
+  /* "Edit Home" sits below the panels, not above them */
+  .home:not(.editing) { display: flex; flex-direction: column; }
+  .home:not(.editing) > * { flex: none; }
+  #home-top .home:not(.editing):has(> :not(.home-head)) { padding-top: 14px; }
+  .home:not(.editing) > .home-head { order: 99; position: static !important; margin: -4px 0 0 !important; justify-content: flex-end; }
+  .home:not(.editing) > .home-head .icon-btn { display: flex; align-items: center; gap: 7px; width: auto; height: 36px; padding: 0 10px; color: var(--muted); font-size: 13px; background: none; border: 0; box-shadow: none; }
+  .home:not(.editing) > .home-head .icon-btn svg { width: 15px; height: 15px; }
+  .home:not(.editing) > .home-head .icon-btn::after { content: "Edit Home"; }
+  #sort-btn .sort-dir { width: 20px; height: 20px; }
+
+  /* folder rows: the number stays, the two buttons sit next to it */
+  .ti:has(.acts) .count, .ti:hover:has(.acts) .count, .ti:focus-within:has(.acts) .count { visibility: visible; }
+  .ti .acts { position: static; transform: none; order: 9; padding: 0; background: none; }
+  .ti .acts button { width: 34px; height: 38px; background: none; opacity: .7; }
+
+  /* windows come up from the bottom */
+  dialog:not(.settings-dlg):not(.ask) {
+    width: 100%; max-width: 100%; max-height: calc(100dvh - 34px); margin: auto 0 0; border-radius: 24px 24px 0 0; border-width: 0;
+    &[open] { animation: phone-up .28s var(--ease); }
+    .modal-body { padding-bottom: calc(20px + var(--safe)); }
+  }
+  dialog.settings-dlg { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+  /* adding: the link first, the picture small until there is one, Save always in reach */
+  #edit-form { display: flex; flex-direction: column; align-items: stretch;
+    > * { flex: none; order: 3; }
+    > .modal-head { order: 0; }
+    > label:has([name="url"]) { order: 1; }
+    > .thumb-edit { order: 2; }
+    > .row:last-child { position: sticky; bottom: 0; z-index: 2; order: 4; margin: 0 -16px calc(-20px - var(--safe)); padding: 10px 16px calc(14px + var(--safe)); background: var(--bg); border-top: 1px solid var(--line); }
+  }
+  .thumb-preview:has(#tp-img[hidden]) { height: 92px; min-height: 0; aspect-ratio: auto; }
+  /* what you can do with the selection, in one row you can slide */
+  .selbar { left: 8px; right: 8px; max-width: none; padding: 7px 8px; border-radius: 18px; transform: none; animation-name: phone-up; }
+  .selbar.leaving { animation-name: phone-down; }
+  .sel-actions { flex: 1; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .sel-actions > * { flex: none; }
+  .sel-actions .btn { height: 40px; }
+  .selbar .sel-dd .menu { position: fixed; left: 8px; bottom: calc(150px + var(--safe)); } /* the sliding row would cut it off */
+  /* under 16px an iPhone zooms in on every box you tap */
+  input:not([type=checkbox]):not([type=file]):not([type=radio]):not([type=range]), textarea, select { font-size: 16px; }
+
+  .toast, #toast { bottom: calc(96px + var(--safe)); }
+}
+html[data-phone][data-calm] dialog[open] { animation: none !important; }
+@keyframes phone-down { to { transform: translateY(120px); opacity: 0; } }
+@keyframes phone-up { from { transform: translateY(60px); opacity: .4; } }
+
+/* the profile menu as a window */
+html[data-phone] #phone-you {
+  padding: 10px 14px calc(18px + var(--safe));
+  .menu { position: static; opacity: 1; visibility: visible; transform: none; width: auto; min-width: 0; max-width: none; padding: 0; border: 0; box-shadow: none; background: none; }
+  .menu button { min-height: 48px; font-size: 16px; gap: 14px; }
+  .menu svg { width: 21px; height: 21px; }
+}
+
+/* ---------- the bar at the bottom: bar and dock ---------- */
+html:is([data-phone="bar"], [data-phone="dock"]) {
+  #menu-btn, #top [data-hitem="add"], #top [data-hitem="me"], #top [data-hitem="theme"] { display: none; }
+  .main { padding-bottom: calc(84px + var(--safe)); }
+  .selbar { bottom: calc(84px + var(--safe)); }
+  #phone-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 28; display: flex; }
+  .brand { padding-left: 6px; }
+  .brand span { display: inline; }
+}
+html:is([data-phone="compact"], [data-phone="menu"]) {
+  #top [data-hitem="theme"] { display: none; }
+}
+body.look-editing #phone-bar, body.look-editing #phone-add { display: none !important; }
+
+html[data-phone="bar"] {
+  #phone-bar { height: calc(68px + var(--safe)); padding: 0 6px var(--safe); background: var(--own-side, var(--side, var(--bg))); color: var(--own-side-fg, var(--fg)); border-top: 1px solid var(--line); }
+  #phone-bar button { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; border: 0; background: none; color: inherit; font-size: 11.5px; font-weight: 550; cursor: pointer; }
+  #phone-bar button > i { display: grid; place-items: center; width: 54px; height: 30px; border-radius: 15px; }
+  #phone-bar button:not(.on):not(.add) { opacity: .68; }
+  #phone-bar button.on > i { background: color-mix(in srgb, currentColor 15%, transparent); }
+  #phone-bar .add > i { width: 50px; height: 50px; border-radius: 16px; background: var(--accent); color: var(--accent-fg); }
+  #phone-bar svg { width: 23px; height: 23px; }
+  /* search only shows while you use it */
+  .search:not(.open) { width: 0; opacity: 0; pointer-events: none; }
+  .top.searching .search { left: 10px; right: 10px; }
+  /* Folders: the side menu as a page */
+  .sidebar { width: 100%; bottom: calc(68px + var(--safe)); border-right: 0; transform: translateY(24px); opacity: 0; transition: transform .2s var(--ease), opacity .16s, visibility 0s linear .2s; }
+  body.side-open .sidebar { transform: none; opacity: 1; transition: transform .22s var(--ease), opacity .16s, visibility 0s; }
+  .side-foot, .side-actions, .side-resize { display: none !important; }
+  .scrim { display: none; }
+}
+
+html[data-phone="dock"] {
+  #phone-bar { gap: 8px; align-items: center; height: calc(74px + var(--safe)); padding: 8px 12px calc(10px + var(--safe)); background: linear-gradient(transparent, var(--bg) 34%); pointer-events: none; justify-content: space-between; }
+  #phone-bar button { pointer-events: auto; width: 50px; height: 50px; flex: none; display: grid; place-items: center; border: 0; border-radius: 16px; background: var(--hover); color: var(--fg); box-shadow: 0 5px 18px rgba(0,0,0,.22); cursor: pointer; }
+  #phone-bar .add { background: var(--accent); color: var(--accent-fg); }
+  #phone-bar svg { width: 23px; height: 23px; }
+  /* the header must not become the frame of the search box inside it */
+  .top { backdrop-filter: none; -webkit-backdrop-filter: none; filter: none; transform: none; will-change: auto; contain: none; }
+  #search, #search.open { position: fixed; left: 70px; right: 70px; bottom: calc(14px + var(--safe) + var(--kb, 0px)); width: auto !important; margin: 0; z-index: 2; visibility: visible; transition: none;
+    #q { height: 50px; padding-left: 42px; padding-right: 12px; border-radius: 16px; background: var(--hover); border-color: transparent; font-size: 16px; box-shadow: 0 5px 18px rgba(0,0,0,.22); }
+    #q::placeholder { color: var(--muted) !important; }
+    svg { left: 15px; width: 18px; height: 18px; }
+  }
+  #phone-bar { bottom: var(--kb, 0px); }
+  .top.searching :is(.top-left, .top-right) { visibility: visible; }
+  body.side-open #search, body:has(dialog[open]) #search { visibility: hidden; }
+
+  #phone-chips { position: sticky; top: var(--top-h); z-index: 12; display: flex; gap: 8px; overflow-x: auto; padding: 8px 14px 10px; background: var(--bg); scrollbar-width: none; }
+  #phone-chips::-webkit-scrollbar { display: none; }
+  .top { border-bottom-color: transparent; grid-template-columns: auto minmax(0, 1fr) auto auto; }
+
+  /* the menu comes up from the bottom */
+  .sidebar { top: auto; bottom: 0; left: 0; width: 100%; height: min(78dvh, 680px); z-index: 31; border: 0; border-radius: 26px 26px 0 0; padding: 12px 6px var(--safe); transform: translateY(102%); }
+  body.side-open .sidebar { transform: none; }
+  .sidebar::before { content: ""; width: 40px; height: 5px; margin: 0 auto 4px; border-radius: 3px; background: var(--line); flex: none; }
+  .scrim { inset: 0; z-index: 30; }
+  .side-actions, .side-resize { display: none !important; }
+}
+html[data-phone="dock"] #phone-you-btn { display: grid; }
+#phone-you-btn { display: none; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
+#phone-chips button { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 15px; border: 0; border-radius: 19px; background: var(--soft); color: var(--fg); font-size: 14px; font-weight: 550; cursor: pointer; }
+#phone-chips button > i { width: 10px; height: 10px; border-radius: 3px; background: var(--fc, var(--muted)); }
+#phone-chips button.on { background: var(--accent); color: var(--accent-fg); }
+
+/* ---------- compact list ---------- */
+html[data-phone="compact"] {
+  #phone-add { position: fixed; right: 18px; bottom: calc(20px + var(--safe)); z-index: 18; display: grid; place-items: center; width: 60px; height: 60px; border: 0; border-radius: 20px; background: var(--accent); color: var(--accent-fg); box-shadow: 0 8px 26px rgba(0,0,0,.4); cursor: pointer; }
+  #phone-add svg { width: 27px; height: 27px; }
+  body.selecting #phone-add { display: none; }
+  #top [data-hitem="add"] { display: none; }
+  .main { padding-bottom: calc(80px + var(--safe)); }
+  #grid { display: block; padding: 6px 0 20px; }
+  #table-head { display: none; }
+  #grid .card { position: relative; margin: 0; border: 0 !important; border-radius: 0; background: var(--bg); box-shadow: none; touch-action: pan-y; }
+  #grid .card::after { content: ""; position: absolute; left: 124px; right: 16px; bottom: 0; border-bottom: 1px solid var(--line); }
+  #grid .card.selected { background: var(--soft); box-shadow: inset 3px 0 0 var(--accent); }
+  #grid .card-link { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 0; padding: 10px 52px 10px 16px; }
+  #grid .thumb { width: 96px; height: 64px; aspect-ratio: auto; border-radius: 12px; overflow: hidden; }
+  #grid .card-body { padding: 0; min-width: 0; }
+  .card-title { font-size: 15.5px; .fav { display: none; } }
+  .card-meta { margin-top: 3px; font-size: 13px; .tag { border: 0; padding: 0; color: color-mix(in srgb, var(--fc, var(--muted)) 72%, var(--fg)); font-size: 13px; } .tag .tag-ico { display: none; } }
+  .card-tags, .card-desc, .card-dates { display: none !important; }
+  .card-edit, .card-actions { top: 50%; right: 8px; transform: translateY(-50%); border-color: transparent; background: none; color: var(--muted); }
+  .card-actions .card-edit { position: static; transform: none; }
+  .card-check { top: 50%; left: 50px; right: auto; transform: translateY(-50%); }
+  .badge-broken { left: 5px; bottom: 5px; padding: 3px; font-size: 0; }
+  .badge-pin { transform: scale(.8); }
+  .swiped, .swiping { z-index: 3; }
+  .swipe-acts { position: absolute; inset: 0 0 1px auto; left: 100%; display: flex; width: 204px; }
+  .swipe-acts button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; color: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .swipe-acts button:nth-child(1) { background: #8a6a1c; } .swipe-acts button:nth-child(2) { background: #3451b8; } .swipe-acts button:nth-child(3) { background: #a83a3e; }
+  .swipe-acts svg { width: 21px; height: 21px; }
+  #home-top, #home-bottom { overflow-x: clip; }
+  #app { overflow-x: clip; }
+}
+
+/* ---------- side menu: search on its own row ---------- */
+html[data-phone="menu"] {
+  --top-h: 116px;
+  .top { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 60px 46px; align-items: center; row-gap: 0; padding-bottom: 10px; }
+  .top-left { grid-area: 1 / 1; } .top-right { grid-area: 1 / 3; } .top-center { grid-area: 1 / 2; }
+  .brand span { display: inline; }
+  .top { transform: none; filter: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  #search, #search.open { position: absolute; left: 12px; right: 12px; bottom: 10px; width: auto !important; margin: 0; visibility: visible;
+    #q { height: 44px; border-radius: 14px; font-size: 16px; padding-right: 12px; }
+    #q::placeholder { color: var(--muted) !important; }
+  }
+  .top.searching :is(.top-left, .top-right) { visibility: visible; }
+}
+
+:is(#phone-bar, #phone-add) svg, .swipe-acts svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the pictures in Settings */
+.phone-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; }
+.phone-pick button { display: grid; gap: 3px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); text-align: left; cursor: pointer; }
+.phone-pick button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.phone-pick svg { width: 100%; height: 92px; border-radius: 9px; background: var(--soft); fill: color-mix(in srgb, var(--fg) 26%, var(--soft)); }
+.phone-pick svg .a { fill: var(--accent); }
+.phone-pick b { font-size: 13.5px; } .phone-pick small { color: var(--muted); font-size: 12px; line-height: 1.3; font-weight: 400; }

@@ -30,6 +30,7 @@ const UI_ICONS = {
   all: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
   arrowUp: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/>',
@@ -113,7 +114,7 @@ const topNav = (skin) => skin === 'dashboard' || ['bar', 'tabs'].includes(STYLES
 const sideMenuHome = () => prefs.skin === 'classic' || STYLES[prefs.skin].nav === 'side'; // profile, and making folders, in the side menu
 const PALETTES_GONE = ['ink', 'grove', 'blush', 'notebook', 'graphite', 'indigo', 'harbor', 'sk-tabs', 'sk-mail', 'sk-posters'];
 const prefDefaults = () => ({
-  theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
+  theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', phone: 'bar', bg: 'plain', bgBW: true, bgStrength: 35,
   newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders',
   peek: false, peekDelay: 1500, startAt: 'all', lastView: null,
 });
@@ -206,7 +207,10 @@ function applyPrefs() {
   const px = Number(prefs.scale) || SIZE_PRESETS[prefs.size] || 250;
   root.style.setProperty('--card-min', px + 'px');
   root.dataset.size = px < 210 ? 's' : px > 300 ? 'l' : 'm';
-  root.dataset.layout = prefs.layout;
+  // On a phone one of four layouts of its own (phone.css); the compact one is always a list.
+  const phone = matchMedia(PHONE_QUERY).matches ? (['dock', 'compact', 'menu'].includes(prefs.phone) ? prefs.phone : 'bar') : '';
+  if (phone) root.dataset.phone = phone; else delete root.dataset.phone;
+  root.dataset.layout = phone === 'compact' ? 'list' : prefs.layout;
   root.dataset.skin = prefs.skin;
   if (STYLES[prefs.skin].nav) root.dataset.nav = STYLES[prefs.skin].nav; else delete root.dataset.nav;
   root.toggleAttribute('data-calm', !!prefs.reduceMotion);
@@ -4496,6 +4500,7 @@ setInterval(watchSignOut, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) watchSignOut(); });
 
 function renderSettings() {
+  drawPhonePick();
   renderOptions();
   renderCopyModes();
   showCopyStatus();

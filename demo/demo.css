@@ -13,3 +13,7 @@
 .demo-bar a { background: #fff; color: #111; border-color: #fff; font-weight: 600; }
 .demo-bar button:hover { background: rgba(255, 255, 255, .12); }
 @media (max-width: 520px) { .demo-bar span { display: none; } }
+/* on a phone it stays clear of the bar and the Add button at the bottom */
+html:is([data-phone="bar"], [data-phone="dock"]) .demo-bar { bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
+html[data-phone="compact"] .demo-bar { left: 14px; transform: none; bottom: 22px; }
+body:is(.side-open, .selecting) .demo-bar, body:has(dialog[open]) .demo-bar { visibility: hidden; }

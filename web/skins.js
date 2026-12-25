@@ -110,6 +110,7 @@ function skinRefresh() {
   renderNav(on);
   renderTodos(on);
   styleRefresh(); // styles.js
+  if (typeof phoneRefresh === 'function') phoneRefresh(); // phone.js, loaded last
   if (y === 0 && scrollY) scrollTo(0, 0); // things added on top shouldn't push the page down
 }
 

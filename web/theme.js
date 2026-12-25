@@ -76,6 +76,9 @@ function crumbsLook(skin, look, dark) {
 // Rows, tables and tiles have no card box or gap to change.
 function crumbsCan(skin, what) { return (what === 'gap' ? ['tree', 'table', 'reader', 'wall'] : ['tree', 'table', 'reader', 'mosaic']).indexOf(skin) < 0; }
 
+// Up to this width the phone layouts are used (phone.css, phone.js).
+var PHONE_QUERY = '(max-width: 640px)';
+
 // Applies saved look-and-feel settings before the page paints (no flash).
 try {
   var p = JSON.parse(localStorage.getItem('crumbs.prefs') || '{}');
@@ -97,6 +100,10 @@ try {
   if (p.size) r.dataset.size = p.size;
   if (p.scale) { r.style.setProperty('--card-min', p.scale + 'px'); r.dataset.size = p.scale < 210 ? 's' : p.scale > 300 ? 'l' : 'm'; }
   if (p.layout) r.dataset.layout = p.layout;
+  if (matchMedia(PHONE_QUERY).matches) {
+    r.dataset.phone = ['dock', 'compact', 'menu'].indexOf(p.phone) >= 0 ? p.phone : 'bar';
+    if (p.phone === 'compact') r.dataset.layout = 'list';
+  }
   r.dataset.skin = skin;
   if (st.nav) r.dataset.nav = st.nav;
   if (p.reduceMotion) r.setAttribute('data-calm', '');

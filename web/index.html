@@ -2,18 +2,20 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>Crumbs</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/skins.css">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/phone.css">
   <script src="/theme.js"></script>
   <script src="/panels.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/styles.js" defer></script>
   <script src="/skins.js" defer></script>
+  <script src="/phone.js" defer></script>
 </head>
 <body>
 
@@ -484,6 +486,11 @@
           <div class="setting">
             <div class="setting-label">App style</div>
             <div class="style-grid" id="set-skin"></div>
+          </div>
+          <div class="setting">
+            <div class="setting-label">Phone layout</div>
+            <div class="phone-pick" id="set-phone"></div>
+            <p class="muted small">Used on phones. The style, colors and theme you pick go with every one of them.</p>
           </div>
           <div class="setting">
             <div class="setting-label">Home panels</div>
