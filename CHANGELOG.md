@@ -16,6 +16,12 @@
   - Pressing "Save text" twice no longer does the work twice. Importing tens of thousands of links stays far below the memory limit.
   - `ALLOW_LOCAL_FETCH` in `.env` reaches the container (update your `docker-compose.yml` too). Tailscale addresses (`100.64.x.x`) count as your own network.
   - Demo: smart folders, removing tags, nesting and deleting folders work like in the real app.
+- A settings change made right before closing or reloading the page is no longer lost.
+- **Security:** previews, saved copies and link checks no longer reach addresses on your own network (`192.168.x.x`, `localhost` and so on). Bookmarks to them still save, without a preview; `ALLOW_LOCAL_FETCH=1` brings the old behavior back.
+- **Security:** copying many crumbs at once can no longer go past a user's storage limit.
+- Fixed: a crumb was added twice when its picture failed to upload and you pressed Save again.
+- Fixed: a change that couldn't be written to the database is reported instead of shown as saved.
+- Fixed: curly quotes, dashes and euro signs in titles and saved copies of older pages.
 - **App styles** (Settings → Appearance), picked from small drawings. Classic (the default) and Studio stay; the new ones have their own colors for day and night:
   - **Classic** has a new layout: the profile is at the bottom of the side menu, a solid Add button is at the far right of the header, the search bar grows wide when you click it, and folders and tags are made right in the side menu. Edit Home to drag panels into a column on the right.
   - **Google**: a side menu, tonal surfaces, a wide search bar and Google Sans. On wide screens Home has a side column; edit Home to drag panels between it, the top and the bottom.
