@@ -112,13 +112,12 @@ const SKINS = Object.fromEntries(Object.entries(STYLES).map(([k, s]) => [k, s.pa
 const topNav = (skin) => skin === 'dashboard' || ['bar', 'tabs'].includes(STYLES[skin].nav); // the menu is in the header
 const sideMenuHome = () => prefs.skin === 'classic' || STYLES[prefs.skin].nav === 'side'; // profile, and making folders, in the side menu
 const PALETTES_GONE = ['ink', 'grove', 'blush', 'notebook', 'graphite', 'indigo', 'harbor', 'sk-tabs', 'sk-mail', 'sk-posters'];
-const prefs = Object.assign(
-  {
-    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
-    newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders',
-    peek: false, peekDelay: 1500, startAt: 'all', lastView: null,
-  },
-  readStore('crumbs.prefs', {}));
+const prefDefaults = () => ({
+  theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
+  newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders',
+  peek: false, peekDelay: 1500, startAt: 'all', lastView: null,
+});
+const prefs = Object.assign(prefDefaults(), readStore('crumbs.prefs', {}));
 if (prefs.startAt === 'home') prefs.startAt = 'all'; // Home and All crumbs are one page now
 if (prefs.lastView === 'home' || prefs.lastView === 'later') prefs.lastView = null;
 // Look settings follow the account: saved here and, a moment later, on the Pi.
@@ -995,7 +994,8 @@ async function loadBookmarks() {
   const data = await api('GET', '/api/bookmarks');
   S.list = data.bookmarks || [];
   S.trash = data.trash || [];
-  S.trashDays = data.trashDays || 30;
+  S.trashDays = data.trashDays ?? 30;
+  S.options = data.options || null;
   S.folders = data.folders || [];
   hayCache = new Map();
   S.savedTags = data.tags || [];
@@ -1175,11 +1175,13 @@ function orderGrid() {
 let hayCache = new Map();
 
 // Duplicates: the same link saved more than once (with or without www., https,
-// a trailing / or a #section, like the server's duplicate rule).
+// a trailing / or a #section, like the server's duplicate rule). A # part that is
+// an address inside a web app (#/mail, #inbox/12, #id=5) makes it another link.
 function sameLinkKey(url) {
   try {
     const u = new URL(url);
-    return u.hostname.toLowerCase().replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + (u.search || '');
+    return u.hostname.toLowerCase().replace(/^www\./, '') + u.pathname.replace(/\/+$/, '') + (u.search.length > 1 ? u.search : '')
+      + (/[/!=]/.test(u.hash) && !u.hash.startsWith('#:~:') ? u.hash : '');
   } catch { return (url || '').trim().toLowerCase(); }
 }
 let dupeCache = null, dupeFor = null;
@@ -1226,7 +1228,7 @@ function filterGrid() {
   $('#view-empty').hidden = !trash || !S.trash.length;
   $('#view-count').textContent = (S.q.trim()
     ? `${shown} result${shown === 1 ? '' : 's'} for “${S.q.trim()}”`
-    : `${shown} crumb${shown === 1 ? '' : 's'}`) + (trash ? ` · deleted for good after ${S.trashDays} days` : '');
+    : `${shown} crumb${shown === 1 ? '' : 's'}`) + (trash ? (S.trashDays ? ` · deleted for good after ${S.trashDays} day${S.trashDays === 1 ? '' : 's'}` : ' · kept until you empty it') : '');
   const crumbs = layoutHome();
   $('#grid').hidden = !crumbs;
   $('.view-head').hidden = !crumbs;
@@ -1854,7 +1856,7 @@ async function restoreBookmark(b, quiet = false) {
     await api('POST', `/api/bookmarks/${b.id}/restore`);
     await loadBookmarks();
     if (!quiet) toast('Crumb restored', { label: 'Show', fn: () => selectView(b.folderId && S.fmap.has(b.folderId) ? b.folderId : 0) });
-  } catch (err) { toast(err.message); }
+  } catch (err) { if (quiet) throw err; toast(err.message); }
 }
 
 async function deleteForever(b) {
@@ -2018,18 +2020,23 @@ function renderUndoMenu() {
   $('#undo-list').replaceChildren(...(undoLog.length ? rows() : [h('p', { class: 'muted small', text: 'Nothing to undo yet. Changes you make here show up in this list.' })]));
 }
 
-// Puts crumbs back exactly as they were (folder, tags, description, name, link).
+// Puts crumbs back exactly as they were (folder, tags, description, name, link, favorite).
 async function restoreSnapshot(snap) {
   for (const s of snap) {
     await api('PUT', `/api/bookmarks/${s.id}`, { name: s.name, url: s.url, description: s.description, folderId: s.folderId || null, tags: s.tags || [] });
   }
+  for (const fav of [true, false]) { // favorites that changed since
+    const ids = snap.filter((s) => s.pinned === fav && !!S.list.find((b) => b.id === s.id)?.pinned !== fav).map((s) => s.id);
+    if (ids.length) await api('POST', '/api/bookmarks/bulk', { ids, action: fav ? 'pin' : 'unpin' });
+  }
   await loadBookmarks();
 }
 const snapshotOf = (ids) => ids.map((id) => S.list.find((b) => b.id === id)).filter(Boolean)
-  .map((b) => ({ id: b.id, name: b.name, url: b.url, description: b.description, folderId: b.folderId || null, tags: [...(b.tags || [])] }));
+  .map((b) => ({ id: b.id, name: b.name, url: b.url, description: b.description, folderId: b.folderId || null, tags: [...(b.tags || [])], pinned: !!b.pinned }));
 
 async function bulk(action, extra = {}, ids = [...S.sel], record = true) {
   if (action === 'move' && record) rememberFolder(extra.folderId);
+  if (extra.tag) extra = { ...extra, tag: normTag(extra.tag) }; // as the server saves it, so Undo compares like with like
   // What each crumb looked like before, so Undo can put it back.
   const byId = new Map([...S.list, ...S.trash].map((b) => [b.id, b]));
   const prior = ids.map((id) => byId.get(id)).filter(Boolean);
@@ -2042,7 +2049,8 @@ async function bulk(action, extra = {}, ids = [...S.sel], record = true) {
     await loadBookmarks();
     const n = r.changed;
     const what = { move: 'Moved', trash: 'Moved to the trash:', restore: 'Restored', delete: 'Deleted', addTag: 'Tagged', removeTag: 'Untagged', pin: 'Added to favorites:', unpin: 'Removed from favorites:', describe: 'New description on', copy: 'Copied' }[action];
-    const msg = `${what} ${n} crumb${n === 1 ? '' : 's'}` + (r.skipped && action === 'move' ? ` (${r.skipped} skipped: already in that folder)` : '');
+    const msg = `${what} ${n} crumb${n === 1 ? '' : 's'}` + (r.skipped && action === 'move' ? ` (${r.skipped} skipped: already in that folder)`
+      : r.skipped && action === 'restore' ? ` (${r.skipped} stayed in the trash: ${r.skipped === 1 ? 'its link is' : 'their links are'} already saved)` : '');
     const undoFn = action === 'copy'
       ? async () => { if (r.ids?.length) await api('POST', '/api/bookmarks/bulk', { ids: r.ids, action: 'delete' }); await loadBookmarks(); }
       : undoFor(action, extra, prior, before);
@@ -2073,7 +2081,7 @@ $('#bulk-form').elements.setDesc.addEventListener('change', (e) => {
 $('#bulk-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = e.currentTarget, ids = [...S.sel];
-  const tagsOf = (v) => [...new Set(v.split(/[,\s]+/).map((t) => t.replace(/^#/, '').trim().toLowerCase()).filter(Boolean))];
+  const tagsOf = (v) => [...new Set(v.split(',').map(normTag).filter(Boolean))]; // commas only: a tag can have spaces
   const add = tagsOf(f.elements.addTags.value), remove = tagsOf(f.elements.removeTags.value);
   const folder = f.elements.folder.value, setDesc = f.elements.setDesc.checked, fav = f.elements.fav.value;
   if (!folder && !add.length && !remove.length && !setDesc && !fav) { showError('#bulk-error', 'Nothing to change yet.'); return; }
@@ -2150,7 +2158,11 @@ function undoFor(action, extra, prior, before) {
   const quiet = (act, ex, list) => (list.length ? api('POST', '/api/bookmarks/bulk', { ids: list, action: act, ...ex }) : null);
   switch (action) {
     case 'move': return () => undoMove(before, true);
-    case 'trash': return async () => { await quiet('restore', {}, ids); await loadBookmarks(); };
+    case 'trash': return async () => {
+      const r = await quiet('restore', {}, ids);
+      await loadBookmarks();
+      if (r?.skipped) throw new Error(`${r.skipped} stayed in the trash: already saved again (duplicates are turned off in Settings)`);
+    };
     case 'restore': return async () => { await quiet('trash', {}, ids); await loadBookmarks(); };
     case 'pin': return async () => { await quiet('unpin', {}, prior.filter((b) => !b.pinned).map((b) => b.id)); await loadBookmarks(); };
     case 'unpin': return async () => { await quiet('pin', {}, prior.filter((b) => b.pinned).map((b) => b.id)); await loadBookmarks(); };
@@ -3110,6 +3122,12 @@ function cleanupEditor() {
   ed.urls = [];
 }
 dlg.addEventListener('close', cleanupEditor);
+// Esc asks first when something was changed, like clicking outside does.
+dlg.addEventListener('cancel', async (e) => {
+  if (e.target !== dlg || !editorChanged()) return; // (closing the file picker is a "cancel" too)
+  e.preventDefault();
+  if (await discardOK()) dlg.close();
+});
 
 function objURL(blob) {
   const u = URL.createObjectURL(blob);
@@ -3681,8 +3699,9 @@ $('#io-export').addEventListener('click', async () => {
   const btn = $('#io-export');
   busy(btn, true, 'Preparing…');
   try {
-    const data = await api('GET', ioUser ? `/api/users/${ioUser.id}/export` : '/api/export');
     const fmt = $('#io-format').value;
+    // The Crumbs format also takes the saved text of pages along.
+    const data = await api('GET', (ioUser ? `/api/users/${ioUser.id}/export` : '/api/export') + (fmt === 'json' ? '?copies=1' : ''));
     const out = EXPORTERS[fmt](data);
     const day = new Date().toISOString().slice(0, 10);
     download(out.text, `crumbs-${data.user}-${day}.${out.ext}`, out.mime);
@@ -3699,7 +3718,7 @@ let review = null; // { items, skipped, user }
 // Import, or, when it doesn't fit the user's own limit, offer to ask for more space.
 async function importOrAsk(body) {
   try {
-    return await api('POST', importPath(), body);
+    return await importInParts(body);
   } catch (err) {
     if (err.data && err.data.storageFull && !ioUser) {
       askForSpace(err.data, `these ${body.items.length} crumb${body.items.length === 1 ? '' : 's'}`);
@@ -3707,6 +3726,40 @@ async function importOrAsk(body) {
     }
     throw err;
   }
+}
+
+// A big file goes over in parts, so it never fills the memory of a small server.
+// Answers like one import would.
+const IMPORT_ITEMS = 2000, IMPORT_BYTES = 4e6;
+async function importInParts({ items, ...opt }) {
+  const enc = new TextEncoder(), len = (t) => enc.encode(t || '').length;
+  const parts = [];
+  let part = null, bytes = 0;
+  for (const [i, it] of items.entries()) {
+    const text = len(it.name) + len(it.url) + len(it.description) + len(it.copy?.title) + len(it.copy?.text);
+    if (!part || part.items.length >= IMPORT_ITEMS || part.bytes + text > IMPORT_BYTES) { part = { at: i, items: [], bytes: 0 }; parts.push(part); }
+    part.items.push(it);
+    part.bytes += text;
+    bytes += text;
+  }
+  if (!parts.length) parts.push({ at: 0, items: [], bytes: 0 }); // only folders
+  const extra = items.extra || {}; // folders, tags and smart folders of a Crumbs export
+  const sum = { added: 0, ids: [], folders: 0, skipped: 0, skippedItems: [] };
+  const before = new Set(); // links in the parts already sent
+  for (const [n, p] of parts.entries()) {
+    const first = n === 0 ? { ...extra, moreItems: items.length - p.items.length, moreBytes: bytes - p.bytes } : {};
+    let r;
+    try { r = await api('POST', importPath(), { ...opt, ...first, items: p.items }); }
+    catch (err) {
+      if (!sum.added) throw err;
+      throw new Error(`${err.message}. ${sum.added} crumbs were added before that; import the file again to add the rest.`);
+    }
+    sum.added += r.added; sum.folders += r.folders; sum.skipped += r.skipped;
+    for (const id of r.ids) sum.ids.push(id);
+    for (const s of r.skippedItems) sum.skippedItems.push({ ...s, index: s.index + p.at, inImport: s.inImport || before.has(sameLinkKey(p.items[s.index].url)) });
+    for (const it of p.items) before.add(sameLinkKey(it.url));
+  }
+  return sum;
 }
 
 function importPath() { return ioUser ? `/api/users/${ioUser.id}/import` : '/api/import'; }
@@ -3752,7 +3805,7 @@ $('#io-file').addEventListener('change', async (e) => {
   res.textContent = `Reading ${file.name}…`;
   try {
     const items = parseImport(await file.text(), file.name);
-    if (!items.length) { res.textContent = 'No links found in that file.'; return; }
+    if (!items.length && !items.extra?.folders.length) { res.textContent = 'No links found in that file.'; return; }
     res.textContent = `Importing ${items.length} links…`;
     const r = await importOrAsk({ items, skipDuplicates: $('#io-skip').checked });
     if (!r) return;
@@ -4008,7 +4061,7 @@ async function showCopyStatus() {
 $('#copy-all').addEventListener('click', async () => {
   try {
     const r = await api('POST', '/api/copies/all');
-    toast(r.queued ? `Saving the text of ${r.queued} crumb${r.queued === 1 ? '' : 's'} in the background` : 'Every crumb already has saved text');
+    toast(r.queued ? `Saving the text of ${r.queued} crumb${r.queued === 1 ? '' : 's'} in the background` : r.waiting ? 'Already on it: the rest is still waiting' : 'Every crumb already has saved text');
     showCopyStatus();
   } catch (err) { toast(err.message); }
 });
@@ -4118,7 +4171,7 @@ const EXPORTERS = {
         lines.push(`${pad}</DL><p>`);
       }
       for (const b of t.marks(id)) {
-        lines.push(`${pad}<DT><A HREF="${esc(b.url)}" ADD_DATE="${b.created || ''}" LAST_MODIFIED="${b.updated || ''}"${(b.tags || []).length ? ` TAGS="${esc(b.tags.join(','))}"` : ''}>${esc(b.name)}</A>`);
+        lines.push(`${pad}<DT><A HREF="${esc(b.url)}" ADD_DATE="${b.created || ''}" LAST_MODIFIED="${b.updated || ''}"${(b.tags || []).length ? ` TAGS="${esc(b.tags.join(','))}"` : ''}${b.pinned ? ' DATA-IMPORTANT="true"' : ''}>${esc(b.name)}</A>`);
         if (b.description) lines.push(`${pad}<DD>${esc(b.description)}`);
       }
     };
@@ -4131,8 +4184,8 @@ const EXPORTERS = {
   },
   csv(data) {
     const t = exportTree(data);
-    const rows = [['name', 'url', 'description', 'folder', 'tags', 'created', 'updated']];
-    for (const b of data.bookmarks) rows.push([b.name, b.url, b.description, t.path(b.folderId).join(' / '), (b.tags || []).join(', '), iso(b.created), iso(b.updated)]);
+    const rows = [['name', 'url', 'description', 'folder', 'tags', 'created', 'updated', 'favorite']];
+    for (const b of data.bookmarks) rows.push([b.name, b.url, b.description, joinPath(t.path(b.folderId)), (b.tags || []).join(', '), iso(b.created), iso(b.updated), b.pinned ? 'true' : 'false']);
     return { text: rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n', ext: 'csv', mime: 'text/csv' };
   },
   md(data) {
@@ -4172,6 +4225,9 @@ function toSeconds(v) {
   return Number.isFinite(d) ? Math.floor(d / 1000) : 0;
 }
 
+// The folder column of our own .csv: "Work / Projects". A " / " in a name gets a \ in front.
+const joinPath = (path) => path.map((n) => n.replace(/ \/ /g, ' \\/ ')).join(' / ');
+const splitOwnPath = (s) => (s || '').split(' / ').map((x) => x.replace(/ \\\/ /g, ' / ').trim()).filter(Boolean);
 const splitPath = (s) => (s ? String(s).split(String(s).includes(' / ') ? ' / ' : /\s*[\/>]\s*/).map((x) => x.trim()).filter(Boolean) : []);
 
 function parseImport(text, filename = '') {
@@ -4209,7 +4265,7 @@ function importHTML(text) {
         items.push({
           name: a.textContent.trim(), url: a.getAttribute('href'),
           description: dd ? dd.textContent.trim() : '', path, created: toSeconds(a.getAttribute('add_date')),
-          tags: splitTagList(a.getAttribute('tags')),
+          tags: splitTagList(a.getAttribute('tags')), pinned: a.getAttribute('data-important') === 'true',
         });
       }
     }
@@ -4229,8 +4285,13 @@ function importJSON(data) {
   if (data && Array.isArray(data.bookmarks)) {
     const t = exportTree({ folders: data.folders || [], bookmarks: [] });
     for (const b of data.bookmarks) {
-      items.push({ name: b.name || b.title || '', url: b.url || '', description: b.description || '', path: t.path(b.folderId), created: toSeconds(b.created), tags: splitTagList(b.tags) });
+      items.push({ name: b.name || b.title || '', url: b.url || '', description: b.description || '', path: t.path(b.folderId), created: toSeconds(b.created), tags: splitTagList(b.tags),
+        updated: toSeconds(b.updated), pinned: !!b.pinned, copy: b.copy?.text ? b.copy : undefined });
     }
+    items.extra = {
+      folders: (data.folders || []).map((f) => ({ path: t.path(f.id), color: f.color || '', icon: f.icon || '' })),
+      savedTags: Array.isArray(data.tags) ? data.tags : [], tagColors: data.tagColors || {}, smart: Array.isArray(data.smart) ? data.smart : [],
+    };
     return items;
   }
   // Chrome / Edge "Bookmarks" file, Firefox .json backup, or any tree with children
@@ -4289,12 +4350,13 @@ function importCSV(text) {
   if (iu >= 0) {
     const iname = col('name', 'title'), idesc = col('description', 'note', 'notes', 'excerpt', 'comment');
     const ifold = col('folder', 'path', 'collection', 'category'), icreated = col('created', 'created_at', 'time_added', 'date_added', 'added', 'date');
-    const itags = col('tags', 'tag', 'labels', 'keywords');
+    const itags = col('tags', 'tag', 'labels', 'keywords'), ifav = col('favorite');
+    const path = header.join().startsWith('name,url,description,folder,tags,created,updated') ? splitOwnPath : splitPath;
     for (const r of rows.slice(1)) {
       items.push({
         name: iname >= 0 ? r[iname] || '' : '', url: (r[iu] || '').trim(),
-        description: idesc >= 0 ? r[idesc] || '' : '', path: ifold >= 0 ? splitPath(r[ifold]) : [],
-        tags: itags >= 0 ? splitTagList(r[itags]) : [],
+        description: idesc >= 0 ? r[idesc] || '' : '', path: ifold >= 0 ? path(r[ifold]) : [],
+        tags: itags >= 0 ? splitTagList(r[itags]) : [], pinned: ifav >= 0 && /^true$/i.test((r[ifav] || '').trim()),
         created: icreated >= 0 ? toSeconds(r[icreated]) : 0,
       });
     }
@@ -4387,7 +4449,54 @@ function openSettings(tab) {
 
 const SEGMENTS = [['#set-theme', 'theme'], ['#set-layout', 'layout'], ['#set-skin', 'skin'], ['#set-bg', 'bg'], ['#set-start', 'startAt']];
 
+// ---- Trash, automatic link check and signing out: saved to the account ----
+const OPTIONS = { '#set-trash': 'trashDays', '#set-linkauto': 'linkCheck', '#set-signout': 'signOut' };
+function renderOptions() {
+  const o = S.options;
+  for (const [id, key] of Object.entries(OPTIONS)) {
+    const sel = $(id);
+    sel.disabled = !o || S.guest;
+    if (!o) continue;
+    const v = String(o[key]);
+    if (![...sel.options].some((x) => x.value === v)) sel.append(h('option', { value: v, text: `${v} days` })); // set over the API
+    sel.value = v;
+  }
+  $('#linkauto-note').textContent = !o?.linkCheck ? '' : o.linkNext * 1000 > Date.now()
+    ? `Next check: ${new Date(o.linkNext * 1000).toLocaleDateString()}` : 'The next check starts by itself in a few minutes.';
+}
+for (const [id, key] of Object.entries(OPTIONS)) {
+  $(id).addEventListener('change', async (e) => {
+    const v = key === 'linkCheck' ? e.target.value : Number(e.target.value);
+    const old = key === 'trashDays' && v ? S.trash.filter((b) => b.deleted < Date.now() / 1000 - v * 86400).length : 0;
+    if (old && !(await ask({ title: `Empty the Trash after ${v} day${v === 1 ? '' : 's'}?`,
+      text: `${old} crumb${old === 1 ? ' has' : 's have'} been in it for longer and will be deleted for good within the hour.`, ok: 'Change' }))) { renderOptions(); return; }
+    try {
+      S.options = await api('PUT', '/api/me/options', { [key]: v });
+      S.trashDays = S.options.trashDays;
+      if (S.view === 'trash') filterGrid();
+      toast('Saved');
+    } catch (err) { toast(err.message); }
+    renderOptions();
+  });
+}
+
+// Signs the page out on screen too when it wasn't used for that long. Using it
+// (also just scrolling) keeps you signed in, here and on the server.
+let lastUsed = Date.now(), lastAsked = Date.now();
+for (const t of ['pointerdown', 'keydown', 'wheel', 'touchmove']) addEventListener(t, () => { lastUsed = Date.now(); }, { passive: true, capture: true });
+async function watchSignOut() {
+  if (!S.me || S.guest || !S.options || $('#app').hidden) return;
+  const limit = S.options.signOut * 1000, now = Date.now();
+  const used = lastUsed > lastAsked && now - lastAsked > Math.min(limit / 10, 36e5);
+  if (!used && now - Math.max(lastUsed, lastAsked) < limit + 5000) return;
+  lastAsked = now;
+  try { if (!(await api('GET', '/api/state')).user) boot(); } catch { /* not reachable: try again later */ }
+}
+setInterval(watchSignOut, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) watchSignOut(); });
+
 function renderSettings() {
+  renderOptions();
   renderCopyModes();
   showCopyStatus();
   renderStylePicker();
@@ -4689,17 +4798,14 @@ $('#set-newtab').addEventListener('change', (e) => {
 $('#reset-settings').addEventListener('click', async () => {
   const ok = await ask({
     title: 'Reset all settings?',
-    text: 'Theme, the styles you customized, card size, layout, background (and its photo), sort order, sidebar and folder open/closed state go back to the defaults, and the duplicate rule is turned off. Your bookmarks, folders and account stay as they are.',
+    text: 'Theme, the styles you customized, Home and the header, card size, layout, background (and its photo), sort order, start page, hover preview, sidebar and folder open/closed state go back to the defaults, and the duplicate rule is turned off. Your bookmarks, folders and account stay as they are, and so do the Trash, link check and sign-out times.',
     ok: 'Reset settings',
   });
   if (!ok) return;
   try { ['crumbs.prefs', 'crumbs.tree', 'crumbs.bgimg'].forEach((k) => localStorage.removeItem(k)); } catch { /* storage blocked */ }
-  for (const k of ['header', 'homeBy', 'layoutBefore', 'paletteBefore', 'myLook']) delete prefs[k];
-  Object.assign(prefs, {
-    theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
-    newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders', sideW: 296,
-    fields: Object.fromEntries(FIELDS.map(([k, , on]) => [k, on])),
-  });
+  for (const k of Object.keys(prefs)) delete prefs[k]; // also Home, the header, panels: everything that was changed
+  Object.assign(prefs, prefDefaults(), { sideW: 296, fields: Object.fromEntries(FIELDS.map(([k, , on]) => [k, on])) });
+  savePrefs();
   treeState.open.clear();
   treeState.uncatClosed = false;
   applyPrefs();
@@ -4747,6 +4853,7 @@ $('#remove-all').addEventListener('click', async () => {
 function editorSnapshot() {
   return JSON.stringify([F('url').value, F('name').value, F('description').value, F('folder').value, ed ? ed.tags : []]);
 }
+const discardOK = () => ask({ title: 'Discard your changes?', text: 'You changed this bookmark but did not save it.', ok: 'Discard' });
 function editorChanged() {
   return !!ed && (editorSnapshot() !== ed.snapshot || ed.thumb !== undefined || tagEntry.value.trim() !== '');
 }
@@ -4757,7 +4864,7 @@ function editorChanged() {
     const outside = downOnBackdrop && e.target === dlg;
     downOnBackdrop = false;
     if (!outside) return;
-    if (editorChanged() && !(await ask({ title: 'Discard your changes?', text: 'You changed this bookmark but did not save it.', ok: 'Discard' }))) return;
+    if (editorChanged() && !(await discardOK())) return;
     dlg.close();
   });
 }
@@ -4805,7 +4912,7 @@ async function cleanDuplicates(mode, sayIfNone) {
     text: (mode === 'all'
       ? 'Keep one copy of each link and move the other copies to the Trash?'
       : 'Keep one copy of each link per folder and move the extra copies to the Trash?')
-      + ' The copy with a thumbnail (or the oldest one) is kept.',
+      + ' A favorite is kept first, then a copy with a thumbnail, then the oldest one.',
     ok: 'Move to Trash',
   });
   if (!ok) return;
@@ -4834,10 +4941,12 @@ $('#dup-clean').addEventListener('click', async () => {
 let ownerName = '';
 let adminUsers = [];
 
-// ---- backups (nightly at 3:00, newest 7 kept, in data/backups) ----
+// ---- backups (once a day, in data/backups; the admin picks the time and how many stay) ----
 
 function renderBackups(data) {
-  $('#backup-note').textContent = `Every night at ${data.hour}:00 Crumbs saves the database, thumbnails and photos to data/backups on the server and keeps the newest ${data.keep}.`;
+  $('#backup-note').textContent = `Once a day Crumbs saves the database, thumbnails and photos to data/backups on the server. The server's clock says ${data.now}.`;
+  if (document.activeElement !== $('#backup-time')) $('#backup-time').value = data.time;
+  if (document.activeElement !== $('#backup-keep')) $('#backup-keep').value = String(data.keep);
   $('#backup-list').replaceChildren(...(data.backups.length
     ? data.backups.map((b) => h('li', { class: 'user-row' },
         icon('box', 'backup-ico', FOLDER_ICONS),
@@ -4846,7 +4955,25 @@ function renderBackups(data) {
           h('div', { class: 'handle', text: `${b.name} · ${formatBytes(b.size)}` })),
         h('a', { class: 'btn small', href: `/api/backups/${encodeURIComponent(b.name)}`, download: b.name }, icon('download'), 'Download'),
         h('button', { type: 'button', class: 'icon-btn small', title: 'Delete this backup', 'aria-label': 'Delete this backup', onclick: () => deleteBackup(b) }, icon('trash'))))
-    : [h('li', { class: 'user-row muted small', text: 'No backups yet. The first one is made tonight, or press Back up now.' })]));
+    : [h('li', { class: 'user-row muted small', text: 'No backups yet. The first one is made at the time above, or press Back up now.' })]));
+}
+
+let backupTimer = 0;
+function saveBackupSettings(now) {
+  clearTimeout(backupTimer);
+  const go = async () => {
+    const time = $('#backup-time').value, keep = Number($('#backup-keep').value), have = $('#backup-list').querySelectorAll('.backup-ico').length;
+    if (!time || !Number.isInteger(keep) || keep < 1 || keep > 365) { toast(time ? 'Keep 1 to 365 backups' : 'Pick a time'); return; }
+    try {
+      renderBackups(await api('PUT', '/api/backups', { time, keep }));
+      toast(`Backs up every day at ${time} and keeps ${keep}` + (have > keep ? `. Older ones go after the next backup.` : ''));
+    } catch (err) { toast(err.message); }
+  };
+  if (now) go(); else backupTimer = setTimeout(go, 1200); // typing 22:30 is several changes
+}
+for (const id of ['#backup-time', '#backup-keep']) {
+  $(id).addEventListener('change', () => saveBackupSettings(false));
+  $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveBackupSettings(true); } });
 }
 
 async function deleteBackup(b) {

@@ -19,7 +19,8 @@ import (
 func validDedupe(mode string) bool { return mode == "" || mode == "all" || mode == "folder" }
 
 // normURL makes small differences not count: http vs https, "www.", a
-// trailing slash, upper-case host, and #fragments.
+// trailing slash, upper-case host, and #section at the end. A # part that is
+// really an address inside a web app (#/mail, #!/mail, #inbox/12, #id=5) counts.
 func normURL(raw string) string {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
@@ -28,6 +29,9 @@ func normURL(raw string) string {
 	s := strings.TrimPrefix(strings.ToLower(u.Host), "www.") + strings.TrimRight(u.EscapedPath(), "/")
 	if u.RawQuery != "" {
 		s += "?" + u.RawQuery
+	}
+	if f := u.EscapedFragment(); strings.ContainsAny(f, "/!=") && !strings.HasPrefix(f, ":~:") {
+		s += "#" + f
 	}
 	return s
 }
@@ -57,11 +61,12 @@ type dupRow struct {
 	folder  *int64
 	thumb   int64
 	created int64
+	pinned  bool
 }
 
 func (a *App) activeBookmarks(uid int64) []dupRow {
 	var out []dupRow
-	rows, err := a.db.Query(`SELECT id, url, name, folder_id, thumb_ver, created_at FROM bookmarks
+	rows, err := a.db.Query(`SELECT id, url, name, folder_id, thumb_ver, created_at, pinned FROM bookmarks
 		WHERE user_id = ? AND deleted_at = 0`, uid)
 	if err != nil {
 		return nil
@@ -69,7 +74,7 @@ func (a *App) activeBookmarks(uid int64) []dupRow {
 	for rows.Next() {
 		var d dupRow
 		var f sql.NullInt64
-		if rows.Scan(&d.id, &d.url, &d.name, &f, &d.thumb, &d.created) == nil {
+		if rows.Scan(&d.id, &d.url, &d.name, &f, &d.thumb, &d.created, &d.pinned) == nil {
 			if f.Valid {
 				v := f.Int64
 				d.folder = &v
@@ -106,7 +111,8 @@ func (a *App) duplicateOf(uid int64, rawURL string, folder *int64, except int64)
 }
 
 // handleDedupe finds duplicates and, unless ?dry=1, moves the extra copies
-// to the trash. The copy with a thumbnail wins, then the oldest one.
+// to the trash. A favorite wins, then the copy with a thumbnail, then
+// the oldest one.
 func (a *App) handleDedupe(w http.ResponseWriter, r *http.Request, who *Who) {
 	var in struct {
 		Mode string `json:"mode"`
@@ -126,6 +132,9 @@ func (a *App) handleDedupe(w http.ResponseWriter, r *http.Request, who *Who) {
 			continue
 		}
 		sort.Slice(g, func(i, j int) bool {
+			if g[i].pinned != g[j].pinned {
+				return g[i].pinned
+			}
 			if (g[i].thumb > 0) != (g[j].thumb > 0) {
 				return g[i].thumb > 0
 			}

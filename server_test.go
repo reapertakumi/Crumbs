@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // ---------- harness ----------
@@ -708,5 +710,296 @@ func TestDecodeBodyWindows1252(t *testing.T) {
 	}
 	if got := decodeBody([]byte("Café"), "text/html; charset=utf-8"); got != "Café" {
 		t.Fatalf("utf-8 changed: %q", got)
+	}
+}
+
+// ---------- fixes and options ----------
+
+func (c *client) statusOf(token, name string) int {
+	req, _ := http.NewRequest("GET", c.ts.srv.URL+"/api/bookmarks", nil)
+	req.AddCookie(&http.Cookie{Name: name, Value: token})
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		c.ts.t.Fatal(err)
+	}
+	res.Body.Close()
+	return res.StatusCode
+}
+
+func TestHTTPAndHTTPSKeepTheirOwnSignIn(t *testing.T) {
+	ts := newTestServer(t)
+	ts.setup()
+	login := func(https bool) *http.Cookie {
+		req := httptest.NewRequest("POST", "/api/login", strings.NewReader(`{"username":"alice","password":"alice-pass"}`))
+		if https {
+			req.TLS = &tls.ConnectionState{}
+		}
+		rec := httptest.NewRecorder()
+		ts.app.handleLogin(rec, req)
+		return rec.Result().Cookies()[0]
+	}
+	h, s := login(false), login(true)
+	if h.Name == s.Name || h.Secure || !s.Secure {
+		t.Fatalf("http %s secure=%v, https %s secure=%v", h.Name, h.Secure, s.Name, s.Secure)
+	}
+	c := ts.newClient("x")
+	if c.statusOf(h.Value, h.Name) != 200 || c.statusOf(s.Value, cookieName) != 200 {
+		t.Fatal("both sign-ins must work")
+	}
+}
+
+func TestBackupSettings(t *testing.T) {
+	ts := newTestServer(t)
+	admin, alice, _ := ts.setup()
+	var r struct {
+		Time    string
+		Keep    int
+		Backups []backupInfo
+	}
+	admin.must("GET", "/api/backups", nil, &r)
+	if r.Time != "03:00" || r.Keep != 7 {
+		t.Fatalf("defaults: %+v", r)
+	}
+	admin.must("PUT", "/api/backups", map[string]any{"time": "22:30", "keep": 2}, &r)
+	admin.must("PUT", "/api/backups", map[string]any{"keep": 3}, &r)
+	if r.Time != "22:30" || r.Keep != 3 {
+		t.Fatalf("saved: %+v", r)
+	}
+	for _, bad := range []map[string]any{{"time": "24:00"}, {"time": "9:00"}, {"keep": 0}, {"keep": 999}} {
+		if c := admin.do("PUT", "/api/backups", bad, nil); c != 400 {
+			t.Fatalf("%v: status %d", bad, c)
+		}
+	}
+	if c := alice.do("PUT", "/api/backups", map[string]any{"keep": 1}, nil); c != 403 {
+		t.Fatalf("not an admin: status %d", c)
+	}
+	os.MkdirAll(ts.app.backupDir(), 0o755)
+	for i := 1; i <= 5; i++ {
+		os.WriteFile(filepath.Join(ts.app.backupDir(), fmt.Sprintf("crumbs-2020-01-0%d-030000.zip", i)), []byte("x"), 0o600)
+	}
+	admin.must("POST", "/api/backups", nil, &r)
+	if len(r.Backups) != 3 || r.Backups[2].Name != "crumbs-2020-01-04-030000.zip" {
+		t.Fatalf("kept: %+v", r.Backups)
+	}
+
+	at := func(h, m int) time.Time { return time.Date(2026, 5, 31, h, m, 0, 0, time.UTC) }
+	if n := nextBackup("22:30", at(21, 0)); !n.Equal(at(22, 30)) {
+		t.Fatal(n)
+	}
+	if n := nextBackup("22:30", at(22, 30)); !n.Equal(at(22, 30).AddDate(0, 0, 1)) {
+		t.Fatal(n)
+	}
+}
+
+func TestOptionsTrashAndSignOut(t *testing.T) {
+	ts := newTestServer(t)
+	_, alice, uid := ts.setup()
+	b := alice.addBookmark("Old", "https://old.example/", nil)
+	alice.must("DELETE", fmt.Sprintf("/api/bookmarks/%d", b.ID), nil, nil)
+	now := time.Now().Unix()
+	ts.app.db.Exec(`UPDATE bookmarks SET deleted_at = ? WHERE id = ?`, now-10*86400, b.ID)
+	purge := func() int { ts.app.purgeTrash(0, now); return len(alice.list().Trash) }
+	if purge() != 1 {
+		t.Fatal("10 days old, kept 30: must stay")
+	}
+	alice.must("PUT", "/api/me/options", map[string]any{"trashDays": 0}, nil)
+	ts.app.db.Exec(`UPDATE bookmarks SET deleted_at = 5 WHERE id = ?`, b.ID)
+	if purge() != 1 {
+		t.Fatal("never empty: must stay")
+	}
+	alice.must("PUT", "/api/me/options", map[string]any{"trashDays": 7}, nil)
+	if purge() != 0 {
+		t.Fatal("must be gone")
+	}
+
+	// Signing out: the time counts from the last use; API tokens keep theirs.
+	var tok struct{ Token string }
+	alice.must("POST", "/api/token", map[string]string{"username": "alice", "password": "alice-pass"}, &tok)
+	alice.must("PUT", "/api/me/options", map[string]any{"signOut": 3600}, nil)
+	left := func(where string) (n int64) {
+		ts.app.db.QueryRow(`SELECT expires_at - ? FROM sessions WHERE user_id = ? AND `+where, now, uid).Scan(&n)
+		return n
+	}
+	if n := left("ttl > 0"); n < 3590 || n > 3660 {
+		t.Fatalf("browser: %d s left", n)
+	}
+	if n := left("ttl = 0"); n < 300*86400 {
+		t.Fatalf("API token: %d s left", n)
+	}
+	ts.app.db.Exec(`UPDATE sessions SET expires_at = ? WHERE ttl > 0`, now+60)
+	touched.Clear()
+	alice.list()
+	if n := left("ttl > 0"); n < 3590 {
+		t.Fatalf("not renewed by using it: %d", n)
+	}
+	ts.app.db.Exec(`UPDATE sessions SET expires_at = ? WHERE ttl > 0`, now-1)
+	if c := alice.do("GET", "/api/bookmarks", nil, nil); c != 401 {
+		t.Fatalf("idle too long: status %d", c)
+	}
+	for _, bad := range []map[string]any{{"signOut": 5}, {"trashDays": -1}, {"linkCheck": "daily"}} {
+		alice.must("POST", "/api/login", map[string]string{"username": "alice", "password": "alice-pass"}, nil)
+		if c := alice.do("PUT", "/api/me/options", bad, nil); c != 400 {
+			t.Fatalf("%v: status %d", bad, c)
+		}
+	}
+}
+
+func TestAutomaticLinkCheck(t *testing.T) {
+	ts := newTestServer(t)
+	_, alice, _ := ts.setup()
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/gone" {
+			w.WriteHeader(404)
+		}
+	}))
+	alice.addBookmark("Gone", site.URL+"/gone", nil)
+	ok := alice.addBookmark("Fine", site.URL+"/fine", nil)
+	links := func() map[string]int {
+		m := map[string]int{}
+		for _, b := range alice.list().Bookmarks {
+			m[b.Name] = b.Link
+		}
+		return m
+	}
+	now := time.Now()
+	ts.app.dueLinkChecks(now)
+	if m := links(); m["Gone"] != 0 {
+		t.Fatalf("off by default: %v", m)
+	}
+	alice.must("PUT", "/api/me/options", map[string]any{"linkCheck": "weekly"}, nil)
+	ts.app.dueLinkChecks(now)
+	if m := links(); m["Gone"] != linkBroken || m["Fine"] != linkOK {
+		t.Fatalf("checked: %v", m)
+	}
+	// Not again before a week, and an offline server doesn't mark everything broken.
+	ts.app.db.Exec(`UPDATE bookmarks SET link_status = 0`)
+	ts.app.dueLinkChecks(now.Add(6 * day))
+	if m := links(); m["Fine"] != 0 {
+		t.Fatalf("too early: %v", m)
+	}
+	site.Close()
+	ts.app.dueLinkChecks(now.Add(8 * day))
+	if m := links(); m["Fine"] != 0 || m["Gone"] != 0 {
+		t.Fatalf("offline: %v", m)
+	}
+	_ = ok
+}
+
+func TestDuplicatesKeepFavoritesAndAppRoutes(t *testing.T) {
+	same := [][2]string{{"https://www.a.example/x/#top", "http://a.example/x"}, {"https://a.example/x#:~:text=a/b", "https://a.example/x"}}
+	for _, p := range same {
+		if normURL(p[0]) != normURL(p[1]) {
+			t.Errorf("%v must be the same", p)
+		}
+	}
+	if normURL("https://a.example/#/mail") == normURL("https://a.example/#/calendar") {
+		t.Error("app routes must differ")
+	}
+	ts := newTestServer(t)
+	_, alice, _ := ts.setup()
+	a := alice.addBookmark("First", "https://a.example/", nil)
+	b := alice.addBookmark("Starred", "https://a.example/#top", nil)
+	alice.must("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{b.ID}, "action": "pin"}, nil)
+	alice.must("POST", "/api/dedupe", map[string]string{"mode": "all"}, nil)
+	if l := alice.list(); len(l.Bookmarks) != 1 || l.Bookmarks[0].Name != "Starred" {
+		t.Fatalf("kept %+v", l.Bookmarks)
+	}
+	// With the rule on, the extra copy can't come back from the trash.
+	alice.must("PUT", "/api/me", map[string]string{"dedupe": "all"}, nil)
+	if c := alice.do("POST", fmt.Sprintf("/api/bookmarks/%d/restore", a.ID), nil, nil); c != 409 {
+		t.Fatalf("restore: status %d", c)
+	}
+	var r struct{ Changed, Skipped int }
+	alice.must("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{a.ID}, "action": "restore"}, &r)
+	if r.Changed != 0 || r.Skipped != 1 {
+		t.Fatalf("bulk restore: %+v", r)
+	}
+}
+
+func TestExportAndImportKeepEverything(t *testing.T) {
+	ts := newTestServer(t)
+	admin, alice, uid := ts.setup()
+	b := alice.addBookmark("A", "https://a.example/", nil)
+	alice.addBookmark("B", "https://b.example/", nil)
+	alice.must("POST", "/api/bookmarks/bulk", map[string]any{"ids": []int64{b.ID}, "action": "pin"}, nil)
+	alice.must("POST", "/api/tags", map[string]any{"add": "red", "color": "#ff0000"}, nil)
+	alice.must("PUT", "/api/smart", map[string]any{"folders": []SmartFolder{{ID: 1, Name: "S", Query: "x"}}}, nil)
+	ts.app.db.Exec(`INSERT INTO page_copies(bookmark_id, user_id, title, body, size, saved_at) VALUES (?, ?, 'T', 'the "text"', 11, 5)`, b.ID, uid)
+	var ex struct {
+		Tags      []string
+		TagColors map[string]string
+		Smart     []SmartFolder
+		Bookmarks []exportBookmark
+	}
+	alice.must("GET", "/api/export", nil, &ex)
+	if ex.Bookmarks[0].Copy != nil {
+		t.Fatal("page text only when asked for")
+	}
+	alice.must("GET", "/api/export?copies=1", nil, &ex)
+	if len(ex.Bookmarks) != 2 || !ex.Bookmarks[0].Pinned || ex.Bookmarks[0].Copy == nil || len(ex.Smart) != 1 || ex.TagColors["red"] != "#ff0000" {
+		t.Fatalf("export: %+v", ex)
+	}
+	in := map[string]any{"items": ex.Bookmarks, "savedTags": ex.Tags, "tagColors": ex.TagColors, "smart": ex.Smart,
+		"folders": []map[string]any{{"path": []string{"Zoo"}, "color": "#00ff00", "icon": "star"}, {"path": []string{"Art"}, "color": "bad"}}}
+	for range 2 { // a second import adds no second smart folder
+		admin.must("POST", "/api/import", in, nil)
+	}
+	l := admin.list()
+	var text string
+	ts.app.db.QueryRow(`SELECT c.body FROM page_copies c JOIN bookmarks b ON b.id = c.bookmark_id WHERE b.user_id <> ? LIMIT 1`, uid).Scan(&text)
+	var color, icon string
+	ts.app.db.QueryRow(`SELECT color, icon FROM folders WHERE name = 'Zoo'`).Scan(&color, &icon)
+	if len(l.Smart) != 1 || l.TagColors["red"] != "#ff0000" || len(l.Tags) != 1 || text != `the "text"` || color != "#00ff00" || icon != "star" ||
+		len(l.Folders) != 2 || l.Folders[0].Name != "Zoo" {
+		t.Fatalf("import: %+v text %q color %q icon %q", l, text, color, icon)
+	}
+	pinned := 0
+	for _, b := range l.Bookmarks {
+		if b.Pinned {
+			pinned++
+		}
+	}
+	if pinned != 2 {
+		t.Fatalf("%d favorites", pinned)
+	}
+}
+
+func TestCopyQueueHoldsEachCrumbOnce(t *testing.T) {
+	ts := newTestServer(t)
+	_, alice, uid := ts.setup()
+	alice.addBookmark("A", "https://a.example/", nil)
+	alice.addBookmark("B", "https://b.example/", nil)
+	ts.app.copies = newCopyQueue() // nobody works on it: everything stays waiting
+	var r struct{ Queued, Waiting int }
+	alice.must("POST", "/api/copies/all", nil, &r)
+	if r.Queued != 2 {
+		t.Fatalf("first: %+v", r)
+	}
+	alice.must("POST", "/api/copies/all", nil, &r)
+	if r.Queued != 0 || r.Waiting != 2 {
+		t.Fatalf("second: %+v", r)
+	}
+	j := <-ts.app.copies.ch
+	ts.app.copies.next(j)
+	if n := ts.app.copies.left(uid); n != 2 {
+		t.Fatalf("the one being saved still counts: %d", n)
+	}
+	ts.app.copies.next(copyJob{})
+	if n := ts.app.copies.left(uid); n != 1 {
+		t.Fatalf("left %d", n)
+	}
+}
+
+func TestSharedNetworkIsNotFetched(t *testing.T) {
+	allowLocalFetch = false
+	for _, a := range []string{"100.64.0.1:80", "100.127.1.1:80", "0.1.2.3:80", "[64:ff9b::a00:1]:80"} {
+		if publicOnly("tcp", a, nil) == nil {
+			t.Errorf("%s must be refused", a)
+		}
+	}
+	for _, a := range []string{"100.128.0.1:80", "1.1.1.1:443", "[2606:4700::1111]:443"} {
+		if err := publicOnly("tcp", a, nil); err != nil {
+			t.Errorf("%s: %v", a, err)
+		}
 	}
 }

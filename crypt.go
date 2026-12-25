@@ -115,6 +115,7 @@ func (a *App) unlock(pass string) error {
 		a.backfillSizes()
 		go a.janitor()
 		go a.backupLoop()
+		go a.linkLoop()
 		if a.copies != nil {
 			go a.copyWorker()
 		}

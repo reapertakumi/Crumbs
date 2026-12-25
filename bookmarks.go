@@ -38,9 +38,6 @@ const bmCols = `id, folder_id, name, url, description, thumb_ver, icon_ver, crea
 	tags, thumb_manual, link_status, link_error, link_checked, pinned,
 	COALESCE((SELECT c.saved_at FROM page_copies c WHERE c.bookmark_id = bookmarks.id), 0)`
 
-// Bookmarks in the trash are deleted for good after this long.
-const trashDays = 30
-
 type scanner interface{ Scan(dest ...any) error }
 
 func scanBookmark(s scanner) (*Bookmark, error) {
@@ -202,12 +199,13 @@ func (a *App) handleListBookmarks(w http.ResponseWriter, r *http.Request, who *W
 	if json.Valid([]byte(prefsJSON)) {
 		prefs = json.RawMessage(prefsJSON)
 	}
+	opts := a.userOptions(who.ID)
 	// Admins see how many users are waiting for more space.
 	var pending int64
 	if who.IsAdmin {
 		a.db.QueryRow(`SELECT COUNT(*) FROM users WHERE limit_request > 0`).Scan(&pending)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"bookmarks": list, "trash": trash, "folders": folders, "trashDays": trashDays,
+	writeJSON(w, http.StatusOK, map[string]any{"bookmarks": list, "trash": trash, "folders": folders, "trashDays": opts.TrashDays, "options": opts,
 		"tags": splitTags(saved), "tagColors": tagColorMap(colorsJSON), "smart": smartList(smartJSON),
 		"storage": map[string]any{"used": a.storageUsed(who.ID), "limit": limit, "requested": request, "answer": answer,
 			"reserve": a.perCrumbReserve(who.ID)},
@@ -245,7 +243,7 @@ func (a *App) handleCreateBookmark(w http.ResponseWriter, r *http.Request, who *
 		jsonErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	a.queueCopy(who.ID, id, in.URL)
+	a.queueCopy(who.ID, id)
 	writeJSON(w, http.StatusCreated, b)
 }
 
@@ -298,7 +296,7 @@ func (a *App) handleUpdateBookmark(w http.ResponseWriter, r *http.Request, who *
 		return
 	}
 	if in.URL != oldURL {
-		a.queueCopy(who.ID, id, in.URL) // a new link gets a new copy
+		a.queueCopy(who.ID, id) // a new link gets a new copy
 	}
 	b, err := a.getBookmark(who.ID, id)
 	if err != nil {
@@ -363,6 +361,12 @@ func (a *App) handleRestoreBookmark(w http.ResponseWriter, r *http.Request, who 
 		jsonErr(w, http.StatusNotFound, "no such bookmark")
 		return
 	}
+	if b, err := a.getBookmark(who.ID, id); err == nil && b.Deleted > 0 {
+		if err := a.duplicateOf(who.ID, b.URL, b.FolderID, id); err != nil {
+			jsonErr(w, http.StatusConflict, err.Error())
+			return
+		}
+	}
 	res, err := a.db.Exec(`UPDATE bookmarks SET deleted_at = 0 WHERE id = ? AND user_id = ?`, id, who.ID)
 	if err != nil {
 		jsonErr(w, http.StatusInternalServerError, err.Error())
@@ -375,14 +379,15 @@ func (a *App) handleRestoreBookmark(w http.ResponseWriter, r *http.Request, who 
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// purgeTrash deletes trashed bookmarks of one user (uid > 0) or, with uid 0,
-// every user's trash older than `before` (unix seconds).
-func (a *App) purgeTrash(uid, before int64) int {
-	q := `SELECT id FROM bookmarks WHERE deleted_at > 0 AND deleted_at < ?`
-	args := []any{before}
-	if uid > 0 {
-		q += ` AND user_id = ?`
-		args = append(args, uid)
+// purgeTrash deletes the whole trash of one user (uid > 0) or, with uid 0, what
+// has been in anyone's trash for longer than that user wants to keep it.
+func (a *App) purgeTrash(uid, now int64) int {
+	q := `SELECT id FROM bookmarks WHERE deleted_at > 0 AND user_id = ?`
+	args := []any{uid}
+	if uid == 0 {
+		q = `SELECT b.id FROM bookmarks b JOIN users u ON u.id = b.user_id
+			WHERE b.deleted_at > 0 AND u.trash_days > 0 AND b.deleted_at < ? - u.trash_days * 86400`
+		args = []any{now}
 	}
 	var ids []int64
 	rows, err := a.db.Query(q, args...)
@@ -409,7 +414,7 @@ func (a *App) purgeTrash(uid, before int64) int {
 }
 
 func (a *App) handleEmptyTrash(w http.ResponseWriter, r *http.Request, who *Who) {
-	n := a.purgeTrash(who.ID, time.Now().Unix()+1)
+	n := a.purgeTrash(who.ID, time.Now().Unix())
 	writeJSON(w, http.StatusOK, map[string]int{"deleted": n})
 }
 

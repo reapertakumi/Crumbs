@@ -17,8 +17,11 @@ import (
 )
 
 const (
-	cookieName = "crumbs_session"
-	sessionTTL = 30 * 24 * time.Hour
+	// http:// and https:// keep their sign-in apart. A browser won't let http://
+	// replace the Secure cookie that https:// set, so with one shared name you
+	// couldn't sign in on http:// anymore after using https://.
+	cookieName     = "crumbs_session"
+	cookieNameHTTP = "crumbs_http"
 	pbkdf2Iter = 600_000 // OWASP recommendation for PBKDF2-HMAC-SHA256
 	minPassLen = 6
 )
@@ -181,17 +184,51 @@ func tokenHash(t string) string {
 
 func (a *App) startSession(w http.ResponseWriter, r *http.Request, uid int64) error {
 	token := newToken()
-	exp := time.Now().Add(sessionTTL)
-	if _, err := a.db.Exec(`INSERT INTO sessions(token_hash, user_id, expires_at) VALUES (?, ?, ?)`,
-		tokenHash(token), uid, exp.Unix()); err != nil {
+	ttl := a.userOptions(uid).SignOut
+	if _, err := a.db.Exec(`INSERT INTO sessions(token_hash, user_id, expires_at, ttl) VALUES (?, ?, ?, ?)`,
+		tokenHash(token), uid, time.Now().Unix()+ttl, ttl); err != nil {
 		return err
 	}
+	setSessionCookie(w, r, token)
+	return nil
+}
+
+func setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
+	name := cookieNameHTTP
+	if isHTTPS(r) {
+		name = cookieName
+	}
 	http.SetCookie(w, &http.Cookie{
-		Name: cookieName, Value: token, Path: "/",
-		Expires: exp, MaxAge: int(sessionTTL.Seconds()),
+		Name: name, Value: token, Path: "/",
+		Expires: time.Now().Add(cookieTTL), MaxAge: int(cookieTTL.Seconds()),
 		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r),
 	})
-	return nil
+}
+
+// sessionTokens lists the sign-ins a request carries, the one for this kind of
+// address first. The other one counts too: it may be from before they were apart.
+func sessionTokens(r *http.Request) []string {
+	names := []string{cookieNameHTTP, cookieName}
+	if isHTTPS(r) {
+		names = []string{cookieName, cookieNameHTTP}
+	}
+	var out []string
+	for _, n := range names {
+		if c, err := r.Cookie(n); err == nil && c.Value != "" {
+			out = append(out, c.Value)
+		}
+	}
+	return out
+}
+
+// currentToken is the sign-in a request from a browser uses ("" = none).
+func (a *App) currentToken(r *http.Request) string {
+	for _, t := range sessionTokens(r) {
+		if a.sessionUser(t) != nil {
+			return t
+		}
+	}
+	return ""
 }
 
 func (a *App) sessionUser(token string) *User {
@@ -378,11 +415,15 @@ func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A sign-out that couldn't forget the session must not look like one.
-	if c, err := r.Cookie(cookieName); err == nil && !a.mustExec(w, `DELETE FROM sessions WHERE token_hash = ?`, tokenHash(c.Value)) {
-		return
+	for _, t := range sessionTokens(r) {
+		if !a.mustExec(w, `DELETE FROM sessions WHERE token_hash = ?`, tokenHash(t)) {
+			return
+		}
 	}
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: "", Path: "/", MaxAge: -1,
-		HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r)})
+	for _, n := range []string{cookieName, cookieNameHTTP} {
+		http.SetCookie(w, &http.Cookie{Name: n, Value: "", Path: "/", MaxAge: -1,
+			HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r)})
+	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -422,8 +463,8 @@ func (a *App) handlePassword(w http.ResponseWriter, r *http.Request, who *Who) {
 	keep := ""
 	if t, ok := bearerToken(r); ok {
 		keep = tokenHash(t)
-	} else if c, err := r.Cookie(cookieName); err == nil {
-		keep = tokenHash(c.Value)
+	} else {
+		keep = tokenHash(a.currentToken(r))
 	}
 	if _, err := a.db.Exec(`DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?`, who.ID, keep); err != nil {
 		jsonErr(w, http.StatusInternalServerError, "password changed, but other devices could not be signed out")

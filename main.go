@@ -34,7 +34,7 @@ func main() {
 	}
 
 	app := &App{dataDir: dataDir, imgDir: imgDir, avatarDir: avatarDir, limiter: newLimiter(),
-		links: &linkJobs{jobs: map[int64]*linkJob{}}, copies: newCopyQueue()}
+		links: &linkJobs{jobs: map[int64]*linkJob{}}, copies: newCopyQueue(), backupWake: make(chan struct{}, 1)}
 
 	static, err := fs.Sub(webFS, "web")
 	if err != nil {
@@ -49,8 +49,8 @@ func main() {
 			Addr:              addr,
 			Handler:           h,
 			ReadHeaderTimeout: 10 * time.Second,
-			ReadTimeout:       60 * time.Second,
-			WriteTimeout:      60 * time.Second,
+			ReadTimeout:       answerTime,
+			WriteTimeout:      answerTime,
 			IdleTimeout:       120 * time.Second,
 		}
 	}
@@ -128,6 +128,7 @@ func (a *App) routes(mux *http.ServeMux, static fs.FS) {
 	mux.HandleFunc("POST /api/copies/all", a.user(a.handleCopyAll))
 	mux.HandleFunc("GET /api/copies/status", a.user(a.handleCopyStatus))
 	mux.HandleFunc("PUT /api/me/copies", a.user(a.handleSetCopyModes))
+	mux.HandleFunc("PUT /api/me/options", a.user(a.handleOptions))
 	mux.HandleFunc("PUT /api/me/prefs", a.user(a.handleSavePrefs))
 	mux.HandleFunc("DELETE /api/trash", a.user(a.handleEmptyTrash))
 	mux.HandleFunc("POST /api/dedupe", a.user(a.handleDedupe))
@@ -174,6 +175,7 @@ func (a *App) routes(mux *http.ServeMux, static fs.FS) {
 	mux.HandleFunc("PUT /api/settings", a.admin(a.handleSettings))
 	mux.HandleFunc("GET /api/backups", a.admin(a.handleListBackups))
 	mux.HandleFunc("POST /api/backups", a.admin(a.handleMakeBackup))
+	mux.HandleFunc("PUT /api/backups", a.admin(a.handleBackupSettings))
 	mux.HandleFunc("GET /api/backups/{name}", a.admin(a.handleDownloadBackup))
 	mux.HandleFunc("DELETE /api/backups/{name}", a.admin(a.handleDeleteBackup))
 }

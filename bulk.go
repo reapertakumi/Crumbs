@@ -83,12 +83,13 @@ func (a *App) handleBulk(w http.ResponseWriter, r *http.Request, who *Who) {
 		return
 	}
 
-	// Moving into a folder must respect "Not across folders" duplicates.
+	// Moving into a folder must respect "Not across folders" duplicates, and
+	// restoring from the trash must respect both rules.
 	mode := a.userDedupe(who.ID)
 	taken := map[string]bool{}
-	if in.Action == "move" && mode == "folder" {
+	if in.Action == "move" && mode == "folder" || in.Action == "restore" && mode != "" {
 		for _, d := range a.activeBookmarks(who.ID) {
-			if rows[d.id] == nil {
+			if rows[d.id] == nil || in.Action == "restore" {
 				taken[dupKey(mode, d.url, d.folder)] = true
 			}
 		}
@@ -149,6 +150,14 @@ func (a *App) handleBulk(w http.ResponseWriter, r *http.Request, who *Who) {
 		case "trash":
 			_, err = tx.Exec(`UPDATE bookmarks SET deleted_at = ? WHERE id = ? AND deleted_at = 0`, now, id)
 		case "restore":
+			if mode != "" && b.deleted > 0 {
+				k := dupKey(mode, b.url, b.folder)
+				if taken[k] {
+					skipped++
+					continue
+				}
+				taken[k] = true
+			}
 			_, err = tx.Exec(`UPDATE bookmarks SET deleted_at = 0 WHERE id = ?`, id)
 		case "pin", "unpin":
 			_, err = tx.Exec(`UPDATE bookmarks SET pinned = ? WHERE id = ?`, map[bool]int{true: 1}[in.Action == "pin"], id)

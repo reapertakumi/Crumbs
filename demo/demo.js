@@ -77,6 +77,8 @@
   let db;
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
   if (!db || !db.bookmarks) db = seed();
+  if (!Array.isArray(db.smart)) db.smart = (db.smart && db.smart.folders) || []; // saved by an older demo
+  if (!db.options) db.options = { trashDays: 30, linkCheck: '', linkNext: 0, signOut: 2592000 };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* full: keep in memory */ } };
   save();
 
@@ -95,7 +97,7 @@
     const t = now();
     return {
       bookmarks: live(), trash: db.bookmarks.filter((b) => b.deleted).sort((a, b) => b.deleted - a.deleted),
-      trashDays: 30, folders: db.folders, tags: allTags(), tagColors: db.tagColors, smart: db.smart,
+      trashDays: db.options.trashDays, options: db.options, folders: db.folders, tags: allTags(), tagColors: db.tagColors, smart: db.smart,
       storage: { used: used(), limit: 0, requested: 0, answer: '', reserve: 30720 }, limitRequests: 0,
       prefs: db.prefs, pageCopies: true, copySettings: { new: db.copyNew },
       serverTime: t,
@@ -215,8 +217,8 @@
       return json(f);
     }
     if (p === '/api/folders/order' && method === 'PUT') {
-      const order = body.order || body.ids || [];
-      order.forEach((o, i) => { const id = typeof o === 'object' ? o.id : o; const f = db.folders.find((x) => x.id === Number(id)); if (f) { f.position = i + 1; if (typeof o === 'object' && 'parentId' in o) f.parentId = o.parentId || null; } });
+      (body.ids || []).forEach((id, i) => { const x = db.folders.find((y) => y.id === Number(id)); if (x) { x.position = i; x.parentId = body.parentId || null; } });
+      db.folders.sort((x, y) => x.position - y.position);
       save();
       return json({ folders: db.folders });
     }
@@ -226,11 +228,10 @@
       if (!f) return fail(404, 'not found');
       if (method === 'PUT') { for (const k of ['name', 'parentId', 'color', 'icon']) if (body[k] !== undefined) f[k] = body[k]; save(); return json(f); }
       if (method === 'DELETE') {
-        const gone = new Set([id]);
-        let grew = true;
-        while (grew) { grew = false; for (const x of db.folders) if (x.parentId && gone.has(x.parentId) && !gone.has(x.id)) { gone.add(x.id); grew = true; } }
-        db.folders = db.folders.filter((x) => !gone.has(x.id));
-        for (const b of db.bookmarks) if (b.folderId && gone.has(b.folderId)) { if (query.get('crumbs') === 'trash' || query.get('trash') === '1') b.deleted = now(); else b.folderId = null; }
+        // What's inside moves up one level, like in the real app.
+        db.folders = db.folders.filter((x) => x !== f);
+        for (const x of db.folders) if (x.parentId === id) x.parentId = f.parentId || null;
+        for (const b of db.bookmarks) if (b.folderId === id) b.folderId = f.parentId || null;
         save();
         return json({});
       }
@@ -244,18 +245,19 @@
         if (from in db.tagColors) { db.tagColors[to] = db.tagColors[from]; delete db.tagColors[from]; }
       }
       if (body.tag && body.color !== undefined) db.tagColors[String(body.tag).toLowerCase()] = body.color;
-      if (body.delete || body.remove) {
-        const t = String(body.delete || body.remove).toLowerCase();
+      if (body.from && !body.to) {
+        const t = String(body.from).toLowerCase();
         for (const b of db.bookmarks) b.tags = (b.tags || []).filter((x) => x !== t);
         delete db.tagColors[t];
       }
       save();
       return json({ tags: allTags(), tagColors: db.tagColors });
     }
-    if (p === '/api/smart') { db.smart = body.smart || body || []; save(); return json({ smart: db.smart }); }
+    if (p === '/api/smart') { db.smart = body.folders || []; save(); return json({ folders: db.smart }); }
+    if (p === '/api/me/options') { db.options = { ...db.options, ...body, linkNext: 0 }; save(); return json(db.options); }
     if (p === '/api/me/prefs') { db.prefs = body; save(); return json({}); }
     if (p === '/api/me/copies') { if (body.new) db.copyNew = body.new; save(); return json({ new: db.copyNew }); }
-    if (p === '/api/me' && method === 'PUT') { if (body.displayName !== undefined) db.user.displayName = String(body.displayName).slice(0, 50) || 'Demo'; save(); return json(db.user); }
+    if (p === '/api/me' && method === 'PUT') { if (body.dedupe !== undefined) db.user.dedupe = body.dedupe; if (body.displayName !== undefined) db.user.displayName = String(body.displayName).slice(0, 50) || 'Demo'; save(); return json(db.user); }
     if (p === '/api/me/avatar' || p === '/api/me/avatar/image') {
       if (body instanceof Blob) db.user.avatar = await blobToDataURL(body); else if (body.avatar !== undefined) db.user.avatar = body.avatar;
       save();
@@ -284,9 +286,24 @@
       if (method === 'POST') { for (const b of live()) { b.link = b.link === 2 ? 2 : 1; b.linkChecked = now(); } save(); }
       return json({ running: false, done: live().length, total: live().length, broken: live().filter((b) => b.link === 2).length });
     }
-    if (p === '/api/dedupe') return json({ removed: 0, groups: [] });
-    if (p === '/api/export') return json({ version: 1, folders: db.folders, bookmarks: live() });
-    if (p === '/api/wipe') { db = seed(); save(); return json({}); }
+    if (p === '/api/dedupe') {
+      const groups = new Map();
+      for (const b of live()) {
+        const k = sameLinkKey(b.url) + (body.mode === 'folder' ? ' ' + (b.folderId || '') : ''); // app.js
+        groups.set(k, [...(groups.get(k) || []), b]);
+      }
+      const extra = [...groups.values()].flatMap((g) => g.sort((x, y) => (y.pinned - x.pinned) || (x.created - y.created)).slice(1));
+      if (query.get('dry') !== '1') { extra.forEach((b) => { b.deleted = now(); }); save(); }
+      return json({ count: extra.length });
+    }
+    if (p === '/api/export') return json({ app: 'crumbs', version: 3, user: 'demo', folders: db.folders, tags: allTags(), tagColors: db.tagColors, smart: db.smart,
+      bookmarks: live().map((b) => ({ ...b, copy: query.get('copies') === '1' && db.copies[b.id] ? { title: b.name, text: db.copies[b.id], savedAt: b.copied } : undefined })) });
+    if (p === '/api/wipe') {
+      const r = { bookmarks: db.bookmarks.length, folders: db.folders.length };
+      Object.assign(db, { bookmarks: [], folders: [], copies: {}, tagColors: {}, smart: [] });
+      save();
+      return json(r);
+    }
     if (p === '/api/users' && method === 'GET') return json({ users: [{ ...db.user, crumbs: live().length, storage: used(), created: now() - 60 * DAY }], loginRequired: true, registration: false });
     if (p === '/api/backups' && method === 'GET') return json({ backups: [] });
 

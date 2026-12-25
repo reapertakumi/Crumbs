@@ -42,6 +42,15 @@ var errLocalAddr = errors.New("Crumbs doesn't fetch addresses on the local netwo
 
 // publicOnly runs on every connection after DNS, so redirects and names that
 // point inside the network are caught too.
+// Not covered by netip's own checks: "this network", the shared range that
+// Tailscale and some providers use, and IPv6 addresses that stand for IPv4 ones.
+var localRanges = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("64:ff9b::/96"),
+	netip.MustParsePrefix("64:ff9b:1::/48"),
+}
+
 func publicOnly(network, address string, _ syscall.RawConn) error {
 	if allowLocalFetch {
 		return nil
@@ -57,6 +66,11 @@ func publicOnly(network, address string, _ syscall.RawConn) error {
 	ip = ip.Unmap()
 	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || ip.IsMulticast() {
 		return errLocalAddr
+	}
+	for _, p := range localRanges {
+		if p.Contains(ip.WithZone("")) {
+			return errLocalAddr
+		}
 	}
 	return nil
 }

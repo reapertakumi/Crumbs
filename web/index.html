@@ -263,7 +263,7 @@
       </div>
       <p class="error" id="bulk-error" hidden></p>
       <label>Folder<select name="folder"></select></label>
-      <label>Add tags<input name="addTags" placeholder="recipes, later" autocomplete="off"></label>
+      <label>Add tags<input name="addTags" placeholder="recipes, read later" autocomplete="off"></label>
       <label>Remove tags<input name="removeTags" placeholder="old" autocomplete="off"></label>
       <label>Favorites<select name="fav"><option value="">Keep as they are</option><option value="pin">Add all to favorites</option><option value="unpin">Remove all from favorites</option></select></label>
       <label class="check"><input type="checkbox" name="setDesc"> Replace the description of all of them</label>
@@ -569,6 +569,26 @@
           <p class="muted small">Look and behavior follow your account. Card size, sidebar width and where you were stay on this device.</p>
 
           <div class="section">
+            <h3>Trash and signing out</h3>
+            <div class="opt-row">
+              <label for="set-trash"><strong>Empty the Trash after</strong>
+                <span class="muted small">Crumbs that have been in it for longer are deleted for good.</span></label>
+              <select id="set-trash">
+                <option value="1">1 day</option><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option>
+                <option value="60">60 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="0">Never</option>
+              </select>
+            </div>
+            <div class="opt-row">
+              <label for="set-signout"><strong>Sign me out after</strong>
+                <span class="muted small">Counts from the last time you used Crumbs on a device.</span></label>
+              <select id="set-signout">
+                <option value="3600">1 hour</option><option value="86400">1 day</option><option value="604800">1 week</option>
+                <option value="2592000">30 days</option><option value="7776000">90 days</option><option value="31536000">1 year</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="section">
             <h3>Duplicates</h3>
             <label class="switch"><input type="checkbox" id="dup-on"> Remove duplicates</label>
             <div class="dup-modes" id="dup-modes" hidden>
@@ -597,6 +617,12 @@
               <button class="btn small" type="button" id="check-links">Check now</button>
             </div>
             <p class="muted small maint-status" id="check-status"></p>
+            <div class="opt-row">
+              <label for="set-linkauto"><strong>Check links by itself</strong>
+                <span class="muted small">Does the same check in the background.</span></label>
+              <select id="set-linkauto"><option value="">Off</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select>
+            </div>
+            <p class="muted small maint-status" id="linkauto-note"></p>
         <hr class="set-divider">
         <h3>Saved pages</h3>
         <div class="setting">
@@ -621,7 +647,7 @@
           <div class="section first">
             <div class="maint-row danger-row">
               <div><strong>Reset all settings</strong>
-                <span class="muted small">Theme, card size, layout, background, sort order, sidebar and the duplicate rule go back to how they were at the start. Your bookmarks stay.</span></div>
+                <span class="muted small">Theme, Home, card size, layout, background, sort order, sidebar, behavior and the duplicate rule go back to how they were at the start. Your bookmarks stay.</span></div>
               <button class="btn small" type="button" id="reset-settings">Reset</button>
             </div>
             <div class="maint-row danger-row">
@@ -667,6 +693,10 @@
       <div class="section">
         <h3>Backups</h3>
         <p class="muted small" id="backup-note"></p>
+        <div class="backup-set">
+          <label>Every day at<input type="time" id="backup-time" required></label>
+          <label>Backups to keep<input type="number" id="backup-keep" min="1" max="365" step="1" inputmode="numeric"></label>
+        </div>
         <ul class="user-list" id="backup-list"></ul>
         <button class="btn small" type="button" id="backup-now">Back up now</button>
       </div>
@@ -715,7 +745,7 @@
       <label>Format
         <select id="io-format">
           <option value="html">Browser bookmarks (.html) – Chrome, Firefox, Edge, Safari</option>
-          <option value="json">Crumbs backup (.json)</option>
+          <option value="json">Crumbs (.json) – everything, also favorites, colors and saved text</option>
           <option value="csv">Spreadsheet (.csv)</option>
           <option value="md">Markdown (.md)</option>
           <option value="txt">Plain list of links (.txt)</option>

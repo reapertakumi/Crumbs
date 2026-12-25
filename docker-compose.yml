@@ -20,6 +20,7 @@ services:
       CRUMBS_DB_KEY: ${CRUMBS_DB_KEY:-}     # empty = unlock in the browser after each start
       TLS_HOSTS: ${TLS_HOSTS:-}             # names/IPs for the self-signed certificate
       HTTP_REDIRECT: ${HTTP_REDIRECT:-0}    # 1 = send http:// visitors to https://
+      ALLOW_LOCAL_FETCH: ${ALLOW_LOCAL_FETCH:-0} # 1 = previews of pages in your own network
       HTTPS_PUBLIC_PORT: ${HTTPS_PUBLIC_PORT:-9443}
     # Shows "healthy" in docker ps / Portainer; the image checks /healthz itself.
     healthcheck:

@@ -28,6 +28,7 @@ type App struct {
 	afterUnlock sync.Once
 	setupMu       sync.Mutex
 	limiter       *limiter
+	backupWake    chan struct{} // the backup time was changed
 }
 
 const appCSP = "default-src 'self'; " +
@@ -95,8 +96,9 @@ func (a *App) who(r *http.Request) *Who {
 		}
 		return nil
 	}
-	if c, err := r.Cookie(cookieName); err == nil && c.Value != "" {
-		if u := a.sessionUser(c.Value); u != nil {
+	for _, t := range sessionTokens(r) {
+		if u := a.sessionUser(t); u != nil {
+			a.touchSession(t)
 			return &Who{User: *u}
 		}
 	}
@@ -136,13 +138,37 @@ func (a *App) janitor() {
 	defer t.Stop()
 	for {
 		a.db.Exec(`DELETE FROM sessions WHERE expires_at <= ?`, time.Now().Unix())
-		a.purgeTrash(0, time.Now().AddDate(0, 0, -trashDays).Unix())
+		a.purgeTrash(0, time.Now().Unix())
+		touched.Clear()
 		a.limiter.sweep()
 		<-t.C
 	}
 }
 
 // ---- helpers ----
+
+// answerTime is how long the server waits for a visitor to take (or send) data.
+const answerTime = 60 * time.Second
+
+// moreTime lets one request run longer than that.
+func moreTime(w http.ResponseWriter, d time.Duration) {
+	rc := http.NewResponseController(w)
+	rc.SetReadDeadline(time.Now().Add(d))
+	rc.SetWriteDeadline(time.Now().Add(d))
+}
+
+// patientWriter gives every piece it sends its own time, so a big file on slow
+// Wi-Fi arrives whole, while a visitor who stopped listening is still let go.
+type patientWriter struct{ http.ResponseWriter }
+
+func patient(w http.ResponseWriter) http.ResponseWriter { return patientWriter{w} }
+
+func (p patientWriter) Unwrap() http.ResponseWriter { return p.ResponseWriter }
+
+func (p patientWriter) Write(b []byte) (int, error) {
+	http.NewResponseController(p.ResponseWriter).SetWriteDeadline(time.Now().Add(answerTime))
+	return p.ResponseWriter.Write(b)
+}
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

@@ -12,7 +12,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"time"
 )
 
@@ -35,45 +35,90 @@ CREATE INDEX IF NOT EXISTS idx_copies_user ON page_copies(user_id)`
 // maxCopyText is the most text kept per page (a long article is ~50 KB).
 const maxCopyText = 256 << 10
 
-type copyJob struct {
-	uid, id int64
-	url     string
-}
+type copyJob struct{ uid, id int64 }
 
 // copyQueue saves copies one at a time in the background, so a big import
-// never floods the Pi or the sites. pending counts jobs not finished yet.
+// never floods the Pi or the sites. A crumb is in it only once.
 type copyQueue struct {
 	ch      chan copyJob
-	pending atomic.Int64
+	mu      sync.Mutex
+	waiting map[copyJob]bool
+	busy    copyJob // the one being saved right now
 }
 
-func newCopyQueue() *copyQueue { return &copyQueue{ch: make(chan copyJob, 5000)} }
+func newCopyQueue() *copyQueue {
+	return &copyQueue{ch: make(chan copyJob, 5000), waiting: map[copyJob]bool{}}
+}
 
-func (q *copyQueue) add(n int64) { q.pending.Add(n) }
+// claim notes that a job waits; false when it already does.
+func (q *copyQueue) claim(j copyJob) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.waiting[j] {
+		return false
+	}
+	q.waiting[j] = true
+	return true
+}
+
+// next moves a job from waiting to being saved; an empty job means none is.
+func (q *copyQueue) next(j copyJob) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	delete(q.waiting, j)
+	q.busy = j
+}
+
+func (q *copyQueue) drop(j copyJob) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	delete(q.waiting, j)
+}
+
+// left counts the copies of one user that aren't finished yet.
+func (q *copyQueue) left(uid int64) int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	n := 0
+	for j := range q.waiting {
+		if j.uid == uid {
+			n++
+		}
+	}
+	if q.busy.uid == uid {
+		n++
+	}
+	return n
+}
 
 // queueCopy asks for a copy of one crumb; it is dropped when the queue is full.
-func (a *App) queueCopy(uid, id int64, url string) {
+func (a *App) queueCopy(uid, id int64) {
 	if a.copies == nil || !a.copiesOn(uid) || !a.copyNewOn(uid) {
 		return
 	}
-	a.copies.add(1)
+	j := copyJob{uid, id}
+	if !a.copies.claim(j) {
+		return
+	}
 	select {
-	case a.copies.ch <- copyJob{uid, id, url}:
+	case a.copies.ch <- j:
 	default:
-		a.copies.add(-1)
+		a.copies.drop(j)
 	}
 }
 
 func (a *App) copyWorker() {
 	for job := range a.copies.ch {
-		a.copies.add(-1)
-		if !a.copiesOn(job.uid) { // an admin turned copies off while this one waited
-			continue
+		a.copies.next(job)
+		// The link as it is now: it may have been changed, or the crumb deleted,
+		// or copies turned off by an admin, while this one waited.
+		if u, ok := a.ownsBookmark(job.uid, job.id); ok && a.copiesOn(job.uid) {
+			if err := a.saveCopy(context.Background(), job.uid, job.id, u); err != nil && !errors.Is(err, errNoCopy) {
+				log.Printf("page copy of crumb %d: %v", job.id, err)
+			}
+			time.Sleep(time.Second) // gentle on the Pi and on the sites
 		}
-		if err := a.saveCopy(context.Background(), job.uid, job.id, job.url); err != nil && !errors.Is(err, errNoCopy) {
-			log.Printf("page copy of crumb %d: %v", job.id, err)
-		}
-		time.Sleep(time.Second) // gentle on the Pi and on the sites
+		a.copies.next(copyJob{})
 	}
 }
 
@@ -259,12 +304,8 @@ func (a *App) handleCopyAll(w http.ResponseWriter, r *http.Request, who *Who) {
 		jsonErr(w, http.StatusForbidden, "page copies are turned off for your account")
 		return
 	}
-	type job struct {
-		id  int64
-		url string
-	}
-	var jobs []job
-	rows, err := a.db.Query(`SELECT b.id, b.url FROM bookmarks b
+	var jobs []copyJob
+	rows, err := a.db.Query(`SELECT b.id FROM bookmarks b
 		WHERE b.user_id = ? AND b.deleted_at = 0
 		  AND NOT EXISTS (SELECT 1 FROM page_copies c WHERE c.bookmark_id = b.id)
 		ORDER BY b.created_at DESC`, who.ID)
@@ -273,34 +314,36 @@ func (a *App) handleCopyAll(w http.ResponseWriter, r *http.Request, who *Who) {
 		return
 	}
 	for rows.Next() {
-		var j job
-		if rows.Scan(&j.id, &j.url) == nil {
+		j := copyJob{uid: who.ID}
+		if rows.Scan(&j.id) == nil && a.copies != nil && a.copies.claim(j) {
 			jobs = append(jobs, j)
 		}
 	}
 	rows.Close()
-	if a.copies != nil && len(jobs) > 0 {
-		uid := who.ID
-		a.copies.add(int64(len(jobs)))
+	if len(jobs) > 0 {
 		go func() {
 			for _, j := range jobs {
-				a.copies.ch <- copyJob{uid, j.id, j.url} // waits while the queue is full
+				a.copies.ch <- j // waits while the queue is full
 			}
 		}()
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"queued": len(jobs)})
+	waiting := 0
+	if a.copies != nil {
+		waiting = a.copies.left(who.ID)
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"queued": len(jobs), "waiting": waiting})
 }
 
 // GET /api/copies/status: how many of your crumbs have a copy, and how many
-// copies are still waiting in the queue (for everyone on this Pi).
+// of them are still waiting in the queue.
 func (a *App) handleCopyStatus(w http.ResponseWriter, r *http.Request, who *Who) {
 	var copied, total int64
 	a.db.QueryRow(`SELECT COUNT(*) FROM page_copies c JOIN bookmarks b ON b.id = c.bookmark_id
 		WHERE c.user_id = ? AND b.deleted_at = 0`, who.ID).Scan(&copied)
 	a.db.QueryRow(`SELECT COUNT(*) FROM bookmarks WHERE user_id = ? AND deleted_at = 0`, who.ID).Scan(&total)
-	var waiting int64
+	waiting := 0
 	if a.copies != nil {
-		waiting = a.copies.pending.Load()
+		waiting = a.copies.left(who.ID)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"copied": copied, "total": total, "waiting": waiting, "on": a.copiesOn(who.ID)})
 }

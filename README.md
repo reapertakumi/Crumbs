@@ -122,13 +122,13 @@ Your Crumbs in an app, plus **Share → Crumbs** from any app on your phone (Chr
 - **Folders and subfolders** in a sidebar tree, each with its own color and icon. Drag to reorder or nest them.
   Crumbs without a folder sit in **Uncategorized**.
 - **Tags** with their own sidebar list. Rename or remove them, and search with `#tag`.
-- **Select many at once.** Drag a box, tick cards, Shift-click a range or press Ctrl+A. Then move, tag, refresh,
-  export or trash them, or drag them onto a folder, tag or the Trash.
+- **Select many at once.** Drag a box, tick cards, Shift-click a range or press Ctrl+A. Then move, copy, tag,
+  refresh or trash them, or drag them onto a folder, tag or the Trash.
 - **Instant search** (press `/`) across name, link, description and folder. **Sort** by title, created, updated,
   link, description or folder.
-- **Trash** with Undo, emptied after 30 days.
+- **Trash** with Undo, emptied after 30 days, or any time you pick in Settings (or never).
 - **No duplicates** (optional): a link only once everywhere, or only once per folder.
-- **Broken link checker** that marks dead links with a **Broken** badge.
+- **Broken link checker** that marks dead links with a **Broken** badge. Run it yourself, or weekly or monthly by itself.
 - **Saved page copies.** When you save a crumb, the server keeps the text of the page as Markdown (headings, lists, links). Turn it off in Settings, or save the text of older crumbs later. If the site dies,
   clicking the crumb opens the copy instead. Search also finds words inside the copies. Copies count toward the
   storage limit, and an admin can turn them off per user.
@@ -141,7 +141,7 @@ Your Crumbs in an app, plus **Share → Crumbs** from any app on your phone (Chr
   Markdown or a plain list of links. Folders and tags are kept.
 - After an import, thumbnails and favicons are fetched for you, with 3 retries. You can review anything that
   was skipped and keep it anyway.
-- **Export** to the same formats.
+- **Export** to the same formats. The Crumbs `.json` holds everything: favorites, folder and tag colors, smart folders and saved page text.
 
 ### Your look
 - 19 **app styles**, picked from small drawings: **Classic**, **Studio**, **Google**, **Dashboard** and 15 more, from a sortable table and a timeline to picture walls. The pen on each one changes its colors, font, corners, cards and spacing. Some have a side menu, others have the menu in the header. **Light, dark or system** theme, many color palettes and accent colors.
@@ -163,9 +163,9 @@ Your Crumbs in an app, plus **Share → Crumbs** from any app on your phone (Chr
 - **Encrypted database** (Adiantum). The key lives in `.env`, or you type it after each start.
   See [docs/encryption.md](docs/encryption.md).
 - **HTTP and HTTPS side by side**, with a self-made or your own certificate. See [docs/https.md](docs/https.md).
-- **Nightly encrypted backups** at 3:00 (the newest 7 are kept), plus **Back up now**, downloads and deleting in Admin.
+- **Daily encrypted backups** at 3:00 with the newest 7 kept (pick your own time and number in Admin), plus **Back up now**, downloads and deleting in Admin.
 - **Sign-ups closed by default:** the first visit creates the admin, then only the admin can open registration.
-  Logins and sign-ups are rate limited.
+  Logins and sign-ups are rate limited. Settings has how long a device stays signed in without being used.
 - **Health check:** `GET /healthz`, used by the image's Docker `HEALTHCHECK`, so `docker ps` and Portainer show
   *healthy*. Point an uptime monitor at it too.
 - **Light:** one Go binary and SQLite in a `scratch` container, capped at 128 MB of RAM. Thumbnails are made by
@@ -232,7 +232,8 @@ bulk.go          actions on many crumbs, tags, delete everything
 transfer.go      import / export
 dedupe.go        duplicate rules
 linkcheck.go     broken link checker
-backup.go        nightly backups
+backup.go        daily backups
+options.go       Trash days, automatic link check, sign-out time
 profile.go       profile pictures
 meta.go          title, favicon and preview lookup, YouTube, image relay
 copies.go        saved text copies of pages, searching inside them

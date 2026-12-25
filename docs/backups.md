@@ -11,13 +11,15 @@ data/
 ├── avatars/        # uploaded profile photos
 ├── img/            # thumbnails and favicons
 ├── tls/            # the self-signed HTTPS certificate
-└── backups/        # nightly backups (the newest 7)
+└── backups/        # daily backups (the newest 7)
 ```
 
 ## Automatic backups
 
-Every night at **3:00** (the Pi's time zone) Crumbs writes `data/backups/crumbs-YYYY-MM-DD-HHMMSS.zip` with the
+Once a day, at **3:00** (the Pi's time zone), Crumbs writes `data/backups/crumbs-YYYY-MM-DD-HHMMSS.zip` with the
 encrypted database, its salt, thumbnails, favicons and profile photos, and keeps the newest 7.
+Pick another time, and how many to keep (1 to 365), in **Admin → Backups**. When you lower the number, the older ones
+go after the next backup.
 In the app: **Admin → Backups** shows them, **Back up now** makes one, **Download** saves one to your computer.
 
 A backup on the same SD card / disk won't survive that card dying. Download one now and then, or copy

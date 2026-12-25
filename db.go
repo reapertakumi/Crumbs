@@ -140,6 +140,11 @@ func migrate(db *sql.DB) error {
 		{"users", "page_copies", "INTEGER NOT NULL DEFAULT 1"},
 		{"users", "prefs", "TEXT NOT NULL DEFAULT ''"},
 		{"users", "copy_new", "TEXT NOT NULL DEFAULT 'text'"},
+		{"users", "trash_days", "INTEGER NOT NULL DEFAULT 30"},
+		{"users", "link_check", "TEXT NOT NULL DEFAULT ''"},
+		{"users", "link_last", "INTEGER NOT NULL DEFAULT 0"},
+		{"users", "sign_out", "INTEGER NOT NULL DEFAULT 2592000"},
+		{"sessions", "ttl", "INTEGER NOT NULL DEFAULT 0"}, // seconds without use; 0 = ends at expires_at (API tokens)
 		{"bookmarks", "thumb_size", "INTEGER NOT NULL DEFAULT 0"},
 		{"bookmarks", "icon_size", "INTEGER NOT NULL DEFAULT 0"},
 		{"bookmarks", "deleted_at", "INTEGER NOT NULL DEFAULT 0"},

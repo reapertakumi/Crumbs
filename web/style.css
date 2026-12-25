@@ -754,6 +754,13 @@ body.dragging-crumbs .ti.folder, body.dragging-crumbs .tagrow { outline: 1px das
 .maint-row > div { flex: 1; }
 .maint-row strong { display: block; font-size: 14px; }
 .maint-row .muted { display: block; }
+.opt-row { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+.opt-row label { flex: 1; display: block; margin: 0; font-weight: 400; }
+.opt-row strong { display: block; font-size: 14px; }
+.opt-row .muted { display: block; }
+.opt-row select { width: auto; min-width: 112px; flex: none; }
+.backup-set { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0 14px; }
+.backup-set label { flex: 1 1 140px; margin: 0; }
 .maint-status:empty { display: none; }
 .maint-status { margin: 6px 0 0; }
 .linkish { border: 0; background: none; color: var(--fg); font: inherit; text-decoration: underline; cursor: pointer; padding: 0; }

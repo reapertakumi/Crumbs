@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **New settings:**
+  - Admin → Backups: the time of the daily backup and how many to keep.
+  - Settings → Behavior: when the Trash empties (1 day to 1 year, or never), and after how long without use you are signed out.
+  - Settings → Maintenance: check for broken links by itself, weekly or monthly.
+- **Fixed:**
+  - Signing in on `http://` works again after you used `https://` on the same address.
+  - Big backups download completely on slow connections instead of stopping after a minute.
+  - The Crumbs `.json` export and import keep favorites, folder colors, icons and order, tag colors, smart folders and saved page text. `.csv` and `.html` keep favorites, and a folder called "A/B" stays one folder in `.csv`.
+  - Remove duplicates keeps the favorite, and `app#/mail` and `app#/calendar` are different links. Restoring from the Trash follows the duplicate rule.
+  - Bulk edit removes tags with spaces (separate tags with commas). Undo brings favorites back and leaves tags alone that were there before.
+  - Reset all settings really resets all of them, also after a reload. Esc in the bookmark editor asks before throwing changes away.
+  - Pressing "Save text" twice no longer does the work twice. Importing tens of thousands of links stays far below the memory limit.
+  - `ALLOW_LOCAL_FETCH` in `.env` reaches the container (update your `docker-compose.yml` too). Tailscale addresses (`100.64.x.x`) count as your own network.
+  - Demo: smart folders, removing tags, nesting and deleting folders work like in the real app.
 - **App styles** (Settings → Appearance), picked from small drawings. Classic (the default) and Studio stay; the new ones have their own colors for day and night:
   - **Classic** has a new layout: the profile is at the bottom of the side menu, a solid Add button is at the far right of the header, the search bar grows wide when you click it, and folders and tags are made right in the side menu. Edit Home to drag panels into a column on the right.
   - **Google**: a side menu, tonal surfaces, a wide search bar and Google Sans. On wide screens Home has a side column; edit Home to drag panels between it, the top and the bottom.

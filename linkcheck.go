@@ -10,7 +10,8 @@ import (
 	"time"
 )
 
-// Broken link checker. Runs only when a user presses "Check links now":
+// Broken link checker. Runs when a user presses "Check now", or every
+// week or month if they turned that on:
 // the Pi visits each of their links (4 at a time) and stores the result.
 
 type linkJob struct {
@@ -103,47 +104,88 @@ func (a *App) handleLinkStatus(w http.ResponseWriter, r *http.Request, who *Who)
 }
 
 func (a *App) handleLinkCheck(w http.ResponseWriter, r *http.Request, who *Who) {
-	uid := who.ID
+	started := make(chan struct{})
+	go a.checkLinksThen(who.ID, false, func() { close(started) })
+	<-started
+	writeJSON(w, http.StatusOK, a.links.get(who.ID))
+}
+
+func (a *App) checkLinks(uid int64, auto bool) { a.checkLinksThen(uid, auto, func() {}) }
+
+// checkLinksThen checks every link of one account and returns when that's done;
+// started is called once the job shows up in its status. An automatic check
+// that can't reach a single site changes nothing: that's the Pi being offline,
+// not every link being broken.
+func (a *App) checkLinksThen(uid int64, auto bool, started func()) {
+	list := a.activeBookmarks(uid)
 	a.links.mu.Lock()
 	if job := a.links.jobs[uid]; job != nil && job.Running {
 		a.links.mu.Unlock()
-		writeJSON(w, http.StatusOK, a.links.get(uid))
+		started()
 		return
 	}
-	list := a.activeBookmarks(uid)
 	job := &linkJob{Running: true, Total: len(list)}
 	a.links.jobs[uid] = job
 	a.links.mu.Unlock()
+	started()
 
-	go func() {
-		queue := make(chan dupRow)
-		var wg sync.WaitGroup
-		for i := 0; i < 4; i++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				for b := range queue {
-					status, msg := checkLink(b.url)
-					a.db.Exec(`UPDATE bookmarks SET link_status = ?, link_error = ?, link_checked = ? WHERE id = ?`,
-						status, msg, time.Now().Unix(), b.id)
-					a.links.mu.Lock()
-					job.Done++
-					if status == linkBroken {
-						job.Broken++
-					}
-					a.links.mu.Unlock()
+	type result struct {
+		b      dupRow
+		status int
+		msg    string
+	}
+	save := func(r result) {
+		// Not when the link was changed while it was being checked.
+		a.db.Exec(`UPDATE bookmarks SET link_status = ?, link_error = ?, link_checked = ? WHERE id = ? AND url = ?`,
+			r.status, r.msg, time.Now().Unix(), r.b.id, r.b.url)
+	}
+	var held []result // of an automatic check, until one link worked
+	worked := 0
+	queue := make(chan dupRow)
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for b := range queue {
+				status, msg := checkLink(b.url)
+				r := result{b, status, msg}
+				a.links.mu.Lock()
+				job.Done++
+				switch status {
+				case linkBroken:
+					job.Broken++
+				case linkOK:
+					worked++
 				}
-			}()
+				if auto {
+					held = append(held, r)
+				}
+				a.links.mu.Unlock()
+				if !auto {
+					save(r)
+				}
+			}
+		}()
+	}
+	for _, b := range list {
+		queue <- b
+	}
+	close(queue)
+	wg.Wait()
+	offline := auto && worked == 0 && job.Broken > 0
+	if !offline {
+		for _, r := range held {
+			save(r)
 		}
-		for _, b := range list {
-			queue <- b
-		}
-		close(queue)
-		wg.Wait()
-		a.links.mu.Lock()
-		job.Running = false
+		a.db.Exec(`UPDATE users SET link_last = ? WHERE id = ?`, time.Now().Unix(), uid)
+	}
+	a.links.mu.Lock()
+	job.Running = false
+	if offline {
+		delete(a.links.jobs, uid)
+	} else {
 		job.Finished = time.Now().Unix()
-		a.links.mu.Unlock()
-	}()
-	writeJSON(w, http.StatusOK, a.links.get(uid))
+	}
+	a.links.mu.Unlock()
 }
