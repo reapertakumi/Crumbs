@@ -111,7 +111,7 @@ const STYLES = CRUMBS_STYLES;
 const SKINS = Object.fromEntries(Object.entries(STYLES).map(([k, s]) => [k, s.pal || '']));
 const topNav = (skin) => skin === 'dashboard' || ['bar', 'tabs'].includes(STYLES[skin].nav); // the menu is in the header
 const sideMenuHome = () => prefs.skin === 'classic' || STYLES[prefs.skin].nav === 'side'; // profile, and making folders, in the side menu
-const PALETTES_GONE = ['ink', 'grove', 'blush', 'notebook', 'graphite', 'indigo', 'harbor'];
+const PALETTES_GONE = ['ink', 'grove', 'blush', 'notebook', 'graphite', 'indigo', 'harbor', 'sk-tabs', 'sk-mail', 'sk-posters'];
 const prefs = Object.assign(
   {
     theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
@@ -175,13 +175,19 @@ function renderThemeBtn() {
   btn.setAttribute('aria-label', btn.title);
 }
 
+let lookMode = ''; // 'light' or 'dark' while the pen's window shows the day or the night colors
 function applyPrefs() {
-  const root = document.documentElement;
-  if (prefs.theme === 'light' || prefs.theme === 'dark') root.dataset.theme = prefs.theme;
+  const root = document.documentElement, theme = lookMode || prefs.theme;
+  if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
   else delete root.dataset.theme;
-  root.toggleAttribute('data-dark', prefs.theme === 'dark' || (prefs.theme !== 'light' && DARK_MQ.matches));
-  if (!Object.hasOwn(SKINS, prefs.skin)) prefs.skin = 'classic'; // a style that no longer exists
-  if (PALETTES_GONE.includes(prefs.palette)) prefs.palette = SKINS[prefs.skin] || 'midnight';
+  const dark = theme === 'dark' || (theme !== 'light' && DARK_MQ.matches);
+  root.toggleAttribute('data-dark', dark);
+  if (!Object.hasOwn(SKINS, prefs.skin)) { // a style that no longer exists
+    prefs.skin = 'classic';
+    if (prefs.layoutBefore) { prefs.layout = prefs.layoutBefore; delete prefs.layoutBefore; }
+  }
+  if (PALETTES_GONE.includes(prefs.paletteBefore)) delete prefs.paletteBefore;
+  if (PALETTES_GONE.includes(prefs.palette)) prefs.palette = SKINS[prefs.skin] || prefs.paletteBefore || 'midnight';
   if (prefs.palette && prefs.palette !== 'mono') root.dataset.palette = prefs.palette;
   else delete root.dataset.palette;
   renderThemeBtn();
@@ -189,6 +195,10 @@ function applyPrefs() {
     root.style.setProperty('--accent', prefs.accent);
     root.style.setProperty('--accent-fg', prefs.accentFg || '#fff');
   } else { root.style.removeProperty('--accent'); root.style.removeProperty('--accent-fg'); }
+  const look = crumbsLook(prefs.skin, prefs.myLook?.[prefs.skin], dark);
+  for (const v of CRUMBS_LOOK_VARS) if (!(v in look.vars)) root.style.removeProperty(v);
+  for (const [v, val] of Object.entries(look.vars)) root.style.setProperty(v, val);
+  if (look.own) root.dataset.own = look.own; else delete root.dataset.own;
   root.toggleAttribute('data-ftint', prefs.folderTint !== false);
   root.dataset.hide = FIELDS.filter(([k]) => !prefs.fields[k]).map(([k]) => k).join(' ');
   renderViewMenu();
@@ -204,8 +214,9 @@ function applyPrefs() {
   const img = prefs.bg === 'image' ? readBgImage() : '';
   root.dataset.bg = prefs.bg === 'image' && !img ? 'plain' : prefs.bg;
   root.toggleAttribute('data-bgbw', !!prefs.bgBW);
-  root.toggleAttribute('data-bgcolor', !!prefs.bgColor);
-  if (prefs.bgColor) root.style.setProperty('--plain-bg', prefs.bgColor);
+  const plain = prefs.bgColor && !look.bg; // a style's own page color goes first
+  root.toggleAttribute('data-bgcolor', !!plain);
+  if (plain) root.style.setProperty('--plain-bg', prefs.bgColor);
   else root.style.removeProperty('--plain-bg');
   root.style.setProperty('--bg-strength', String(prefs.bgStrength / 100));
   if (img) root.style.setProperty('--bg-img', `url("${img}")`);
@@ -4364,6 +4375,7 @@ addEventListener('resize', () => { if ($('#settings').open) showSetTab(setTab, t
 
 function openSettings(tab) {
   if (typeof tab !== 'string') tab = '';
+  closeLookEditor();
   renderSettings();
   renderShortcuts();
   const own = S.list.filter((b) => b.thumbManual).length;
@@ -4441,6 +4453,7 @@ function setScale(px) {
 
 $('#set-scale').addEventListener('input', (e) => setScale(Number(e.target.value)));
 $('#theme-btn').addEventListener('click', (e) => {
+  closeLookEditor();
   const t = THEME_ORDER.includes(prefs.theme) ? prefs.theme : 'system';
   prefs.theme = THEME_ORDER[(THEME_ORDER.indexOf(t) + 1) % 3];
   savePrefs();
@@ -4471,7 +4484,7 @@ $('#theme-btn').addEventListener('click', (e) => {
   vt.finished.finally(() => { root.classList.remove('theme-switching'); spin(); });
 });
 DARK_MQ.addEventListener('change', () => { if (prefs.theme === 'system') applyPrefs(); });
-$('#set-palette').addEventListener('change', (e) => { prefs.palette = e.target.value; savePrefs(); applyPrefs(); });
+$('#set-palette').addEventListener('change', (e) => { dropLook(); prefs.palette = e.target.value; savePrefs(); applyPrefs(); renderSettings(); });
 
 // ---- accent color: buttons, selection, toggles, focus rings ----
 // Black or white text, whichever reads better on the accent.
@@ -4480,6 +4493,7 @@ function textOn(hex) {
   return (0.299 * r + 0.587 * g + 0.114 * b) > 160 ? '#000' : '#fff';
 }
 function setAccent(c) {
+  dropLook('accent');
   prefs.accent = c; prefs.accentFg = c ? textOn(c) : '';
   savePrefs(); applyPrefs(); renderAccent();
 }
@@ -4562,6 +4576,7 @@ $('#bg-color').addEventListener('input', (e) => {
   });
 });
 $('#bg-color').addEventListener('change', (e) => {
+  dropLook('bg');
   prefs.bgColor = e.target.value; prefs.bg = 'plain';
   savePrefs(); applyPrefs(); renderSettings();
 });
@@ -4674,12 +4689,12 @@ $('#set-newtab').addEventListener('change', (e) => {
 $('#reset-settings').addEventListener('click', async () => {
   const ok = await ask({
     title: 'Reset all settings?',
-    text: 'Theme, card size, layout, background (and its photo), sort order, sidebar and folder open/closed state go back to the defaults, and the duplicate rule is turned off. Your bookmarks, folders and account stay as they are.',
+    text: 'Theme, the styles you customized, card size, layout, background (and its photo), sort order, sidebar and folder open/closed state go back to the defaults, and the duplicate rule is turned off. Your bookmarks, folders and account stay as they are.',
     ok: 'Reset settings',
   });
   if (!ok) return;
   try { ['crumbs.prefs', 'crumbs.tree', 'crumbs.bgimg'].forEach((k) => localStorage.removeItem(k)); } catch { /* storage blocked */ }
-  for (const k of ['header', 'homeBy', 'layoutBefore']) delete prefs[k];
+  for (const k of ['header', 'homeBy', 'layoutBefore', 'paletteBefore', 'myLook']) delete prefs[k];
   Object.assign(prefs, {
     theme: 'system', palette: 'midnight', accent: '', accentFg: '', folderTint: true, size: 'm', scale: 250, layout: 'grid', skin: 'classic', bg: 'plain', bgBW: true, bgStrength: 35,
     newTab: true, sort: { key: 'created', dir: 'desc' }, sideOpen: true, sideTab: 'folders', sideW: 296,
