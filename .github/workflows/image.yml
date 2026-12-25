@@ -1,6 +1,8 @@
 # Builds the Crumbs image for the Raspberry Pi (arm64) and x86 on every push
 # to main and publishes it to GitHub's container registry:
 #   ghcr.io/<owner>/crumbs:latest
+# The one for the Raspberry Pi 5 (arm64) is always built and published first; the
+# others follow a few minutes later under the same name.
 # Pull requests only test and build, they don't publish.
 name: Image
 
@@ -37,17 +39,33 @@ jobs:
         run: go vet ./...
       - name: Test
         run: go test -race -count=1 ./...
-      # Every system Crumbs ships for must at least compile.
+
+  # Every system Crumbs ships for must at least compile. Next to the tests, not
+  # after them, so the image is ready sooner.
+  compile:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      GOFLAGS: -mod=mod
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Dependencies
+        run: go mod tidy
       - name: Builds on every system
         run: |
-          for t in linux/amd64 linux/arm64 linux/arm/7 linux/arm/6 linux/386 linux/riscv64                    windows/amd64 windows/arm64 darwin/amd64 darwin/arm64 freebsd/amd64; do
+          for t in linux/arm64 linux/amd64 linux/arm/7 linux/arm/6 linux/386 linux/riscv64 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64 freebsd/amd64; do
             IFS=/ read -r os arch arm <<<"$t"
             echo "== $t"
             GOOS=$os GOARCH=$arch GOARM=$arm CGO_ENABLED=0 go build -o /dev/null . || exit 1
           done
 
   build:
-    needs: test
+    needs: [test, compile]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -73,12 +91,26 @@ jobs:
             type=sha,format=short
             type=semver,pattern={{version}}
 
-      - name: Build (and push)
+      # Published by itself first: a Pi can update while the others still build.
+      # Until the next step is done, the tags hold only this one.
+      - name: Raspberry Pi 5 first
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+
+      # Every system together. The Pi's part is already done, so it's reused.
+      - name: Build all (and push)
         uses: docker/build-push-action@v7
         with:
           context: .
           # 64-bit ARM (Pi 3/4/5, Apple Silicon), PCs, 32-bit Pis, old PCs, RISC-V boards.
-          platforms: linux/amd64,linux/arm64,linux/arm/v7,linux/arm/v6,linux/386,linux/riscv64
+          platforms: linux/arm64,linux/amd64,linux/arm/v7,linux/arm/v6,linux/386,linux/riscv64
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -88,7 +120,7 @@ jobs:
   # On a version tag (v1.2.0, …): plain programs for people without Docker,
   # attached to the GitHub release.
   binaries:
-    needs: test
+    needs: [test, compile]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
