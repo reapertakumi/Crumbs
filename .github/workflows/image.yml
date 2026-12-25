@@ -152,5 +152,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes "See CHANGELOG.md"
+          # The text is this version's part of the changelog.
+          awk -v v="## $GITHUB_REF_NAME " 'index($0, v) == 1 { on = 1; print substr($0, 4) > "title"; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          [ -s title ] || echo "$GITHUB_REF_NAME" > title
+          [ -s notes.md ] || echo "See CHANGELOG.md" > notes.md
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$(cat title)" --notes-file notes.md
+          gh release edit "$GITHUB_REF_NAME" --title "$(cat title)" --notes-file notes.md
           gh release upload "$GITHUB_REF_NAME" dist/* --clobber

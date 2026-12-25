@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## v1.3.0 – 19 app styles, phone layouts and new settings
+
+**Update:** `docker compose pull && docker compose up -d`. Image: `ghcr.io/reapertakumi/crumbs:1.3.0` (also `:latest`).
+Your crumbs, folders and settings carry over.
 
 - **Four layouts for phones** (on the phone: Settings → Appearance → Phone layout). Each phone keeps its own choice, and computers don't have the setting. They go with every app style, theme and color; computers and tablets stay as they are:
   - **Bottom bar** (new default): Home, Folders, Add, Search and You within thumb reach.
@@ -50,7 +53,6 @@
 - **SECURITY.md:** how to report a security problem privately.
 - README with screenshots.
 - Saved text: numbered lists show as lists.
-- Home on phones: stats sit two per row.
 - **Edit the header with Home:** the pen now edits the header too. Drag Search, Add, Sort, View, Day / Night and
   your profile between the left, middle and right, remove them with ×, and add them back from the bar at the bottom.
 - **Header items as Home panels:** drag one into Home (or add it from the bar) to get a big search box, a quick-add box
