@@ -1,5 +1,5 @@
 /* The four layouts for phones (Settings → Appearance → Phone layout). html[data-phone] is only
-   set on narrow screens (theme.js / app.js), so nothing here touches tablets or computers.
+   set on phones (theme.js / app.js), so nothing here touches tablets or computers.
      bar      Home, Folders, Add, Search and You at the bottom
      dock     menu, search and Add in one bar at the bottom, folders as chips on top
      compact  a tight list, swipe a row for quick actions
@@ -204,6 +204,9 @@ html[data-phone="menu"] {
 }
 
 :is(#phone-bar, #phone-add) svg, .swipe-acts svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* the setting is only there on a phone */
+html:not([data-phone]) .phone-only { display: none; }
 
 /* the pictures in Settings */
 .phone-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; }

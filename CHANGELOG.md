@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Four layouts for phones** (Settings → Appearance → Phone layout). They go with every app style, theme and color; computers and tablets stay as they are:
+- **Four layouts for phones** (on the phone: Settings → Appearance → Phone layout). Each phone keeps its own choice, and computers don't have the setting. They go with every app style, theme and color; computers and tablets stay as they are:
   - **Bottom bar** (new default): Home, Folders, Add, Search and You within thumb reach.
   - **Search at the bottom:** menu, search and Add in one bar, your folders as buttons on top.
   - **Compact list:** the most crumbs per screen. Swipe a row to the left for Star, Move and Trash.

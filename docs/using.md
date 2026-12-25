@@ -16,7 +16,7 @@ There is no public sign-up: the admin adds everyone else under **profile picture
 
 To edit or delete a crumb, hover over its card (or its row in the sidebar) and click the pencil. On phones the pencil is always visible.
 
-**On a phone** you can pick one of four layouts in Settings → Appearance → Phone layout: a bar at the bottom, search at the bottom, a compact list (swipe a row to the left for Star, Move and Trash) or the side menu. Hold a crumb for its menu, and choose Select there to pick several.
+**On a phone** you can pick one of four layouts in Settings → Appearance → Phone layout: a bar at the bottom, search at the bottom, a compact list (swipe a row to the left for Star, Move and Trash) or the side menu. The setting is only there on phones, and each phone keeps its own. Hold a crumb for its menu, and choose Select there to pick several.
 
 ## The header
 

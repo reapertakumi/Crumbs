@@ -122,8 +122,8 @@ const prefs = Object.assign(prefDefaults(), readStore('crumbs.prefs', {}));
 if (prefs.startAt === 'home') prefs.startAt = 'all'; // Home and All crumbs are one page now
 if (prefs.lastView === 'home' || prefs.lastView === 'later') prefs.lastView = null;
 // Look settings follow the account: saved here and, a moment later, on the Pi.
-// Card size, sidebar width and where you were stay on this device.
-const LOCAL_PREFS = new Set(['scale', 'size', 'sideW', 'sideOpen', 'lastView', 'recentFolders']);
+// Card size, sidebar width, the phone layout and where you were stay on this device.
+const LOCAL_PREFS = new Set(['scale', 'size', 'sideW', 'sideOpen', 'lastView', 'recentFolders', 'phone']);
 let prefsUpload = 0, prefsFromServer = false;
 const syncedPrefs = () => Object.fromEntries(Object.entries(prefs).filter(([k]) => !LOCAL_PREFS.has(k)));
 const savePrefs = () => {

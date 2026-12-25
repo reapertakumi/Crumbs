@@ -76,8 +76,8 @@ function crumbsLook(skin, look, dark) {
 // Rows, tables and tiles have no card box or gap to change.
 function crumbsCan(skin, what) { return (what === 'gap' ? ['tree', 'table', 'reader', 'wall'] : ['tree', 'table', 'reader', 'mosaic']).indexOf(skin) < 0; }
 
-// Up to this width the phone layouts are used (phone.css, phone.js).
-var PHONE_QUERY = '(max-width: 640px)';
+// Only phones get the phone layouts and their setting (phone.css, phone.js), not a small window on a computer.
+var PHONE_QUERY = '(max-width: 640px) and (pointer: coarse)';
 
 // Applies saved look-and-feel settings before the page paints (no flash).
 try {
